@@ -1,0 +1,698 @@
+
+require("dotenv").config();
+
+const express = require("express");
+const mysql = require("mysql2/promise");
+const cors = require("cors");
+const cookieParser = require("cookie-parser");
+const bcrypt = require("bcryptjs");
+const jwt = require("jsonwebtoken");
+const products = require("./products");
+const app = express();
+
+app.use(cors({
+  origin: "http://localhost:5173",
+  credentials: true
+}));
+
+app.use(express.json());
+app.use(cookieParser());
+
+const db = mysql.createPool({
+  host: process.env.DB_HOST,
+  port: Number(process.env.DB_PORT),
+  user: process.env.DB_USER,
+  password: process.env.DB_PASSWORD,
+  database: process.env.DB_NAME,
+  waitForConnections: true,
+  connectionLimit: 10
+});
+
+app.get("/", (req, res) => {
+  res.json({
+    message: "Sportify Studio Backend is running!"
+  });
+});
+
+app.get("/api/health", async (req, res) => {
+  try {
+    await db.query("SELECT 1");
+
+    res.json({
+      status: "success",
+      message: "MySQL database connected successfully"
+    });
+
+  } catch (error) {
+    console.error(error.message);
+
+    res.status(500).json({
+      status: "error",
+      message: "Database connection failed"
+    });
+  }
+});
+
+
+// AUTHENTICATION
+
+function createSession(res, user) {
+  const token = jwt.sign(
+    { id: user.id },
+    process.env.JWT_SECRET,
+    { expiresIn: "1d" }
+  );
+
+  res.cookie("sportify_token", token, {
+    httpOnly: true,
+    sameSite: "strict",
+    secure: process.env.NODE_ENV === "production",
+    maxAge: 24 * 60 * 60 * 1000
+  });
+}
+
+// REGISTER API
+
+app.post("/api/auth/register", async (req, res) => {
+  try {
+    const { name, email, password } = req.body;
+
+    if (
+      typeof name !== "string" ||
+      typeof email !== "string" ||
+      typeof password !== "string" ||
+      !name.trim() ||
+      !email.trim()
+    ) {
+      return res.status(400).json({
+        message: "All fields are required."
+      });
+    }
+
+    const cleanName = name.trim();
+    const cleanEmail = email.trim().toLowerCase();
+
+    if (
+      cleanName.length > 100 ||
+      cleanEmail.length > 255 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)
+    ) {
+      return res.status(400).json({
+        message: "Invalid name or email."
+      });
+    }
+
+    if (
+      password.length < 8 ||
+      Buffer.byteLength(password, "utf8") > 72
+    ) {
+      return res.status(400).json({
+        message: "Use a password of at least 8 characters and at most 72 bytes."
+      });
+    }
+
+    const [existing] = await db.execute(
+      "SELECT id FROM users WHERE email = ?",
+      [cleanEmail]
+    );
+
+    if (existing.length > 0) {
+      return res.status(409).json({
+        message: "Email already registered."
+      });
+    }
+
+    const passwordHash = await bcrypt.hash(password, 12);
+
+    const [result] = await db.execute(
+      `INSERT INTO users
+       (name, email, password_hash)
+       VALUES (?, ?, ?)`,
+      [cleanName, cleanEmail, passwordHash]
+    );
+
+    const user = {
+      id: result.insertId,
+      name: cleanName,
+      email: cleanEmail,
+      role: "customer"
+    };
+
+    createSession(res, user);
+
+    res.status(201).json({
+      message: "Account created successfully!",
+      user
+    });
+
+  } catch (error) {
+    if (error.code === "ER_DUP_ENTRY") {
+      return res.status(409).json({
+        message: "Email already registered."
+      });
+    }
+
+    console.error(error.message);
+
+    res.status(500).json({
+      message: "Registration failed."
+    });
+  }
+});
+
+// LOGIN API
+
+app.post("/api/auth/login", async (req, res) => {
+  try {
+    const { email, password } = req.body;
+
+    if (
+      typeof email !== "string" ||
+      typeof password !== "string" ||
+      !email.trim() ||
+      !password ||
+      Buffer.byteLength(password, "utf8") > 72
+    ) {
+      return res.status(400).json({
+        message: "Invalid email or password."
+      });
+    }
+
+    const [users] = await db.execute(
+      "SELECT * FROM users WHERE email = ?",
+      [email.trim().toLowerCase()]
+    );
+
+    if (users.length === 0) {
+      return res.status(401).json({
+        message: "Invalid email or password."
+      });
+    }
+
+    const user = users[0];
+
+    const validPassword = await bcrypt.compare(
+      password,
+      user.password_hash
+    );
+
+    if (!validPassword) {
+      return res.status(401).json({
+        message: "Invalid email or password."
+      });
+    }
+
+    createSession(res, user);
+
+    res.json({
+      message: "Login successful!",
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role
+      }
+    });
+
+  } catch (error) {
+    console.error(error.message);
+
+    res.status(500).json({
+      message: "Login failed."
+    });
+  }
+});
+
+// CURRENT USER API
+
+app.get("/api/auth/me", async (req, res) => {
+  try {
+    const token = req.cookies.sportify_token;
+
+    if (!token) {
+      return res.status(401).json({
+        message: "Not logged in."
+      });
+    }
+
+    const decoded = jwt.verify(
+      token,
+      process.env.JWT_SECRET
+    );
+
+    const [users] = await db.execute(
+      "SELECT id, name, email, role FROM users WHERE id = ?",
+      [decoded.id]
+    );
+
+    if (users.length === 0) {
+      return res.status(401).json({
+        message: "User not found."
+      });
+    }
+
+    res.json({ user: users[0] });
+
+  } catch (error) {
+    res.status(401).json({
+      message: "Invalid or expired session."
+    });
+  }
+});
+
+// LOGOUT API
+
+app.post("/api/auth/logout", (req, res) => {
+  res.clearCookie("sportify_token", {
+    httpOnly: true,
+    sameSite: "strict",
+    secure: process.env.NODE_ENV === "production"
+  });
+
+  res.json({
+    message: "Logged out successfully."
+  });
+});
+
+
+// ORDER AUTHENTICATION MIDDLEWARE
+
+async function requireAuth(req, res, next) {
+  try {
+    const token = req.cookies.sportify_token;
+
+    if (!token) {
+      return res.status(401).json({
+        message: "Please login first."
+      });
+    }
+
+    const decoded = jwt.verify(
+      token,
+      process.env.JWT_SECRET
+    );
+
+    const [users] = await db.execute(
+      "SELECT id, name, email, role FROM users WHERE id = ?",
+      [decoded.id]
+    );
+
+    if (users.length === 0) {
+      return res.status(401).json({
+        message: "User not found."
+      });
+    }
+
+    req.user = users[0];
+
+    next();
+
+  } catch (error) {
+    return res.status(401).json({
+      message: "Invalid or expired session."
+    });
+  }
+}
+
+
+// PLACE ORDER API
+
+app.post("/api/orders", requireAuth, async (req, res) => {
+  try {
+    const { customer, items, payment } = req.body;
+
+    if (
+      !customer ||
+      !Array.isArray(items) ||
+      items.length === 0 ||
+      items.length > 100
+    ) {
+      return res.status(400).json({
+        message: "Invalid order details."
+      });
+    }
+
+    const fields = [
+      "fullName", "email", "phone",
+      "address", "city", "state", "pincode"
+    ];
+
+    for (const field of fields) {
+      if (
+        typeof customer[field] !== "string" ||
+        !customer[field].trim() ||
+        customer[field].length > 500
+      ) {
+        return res.status(400).json({
+          message: "Complete all delivery details."
+        });
+      }
+    }
+
+    if (!["cod", "demo"].includes(payment)) {
+      return res.status(400).json({
+        message: "Invalid payment method."
+      });
+    }
+
+    const verifiedItems = [];
+
+    for (const item of items) {
+      const product = products.find(
+        (p) => p.id === Number(item.id)
+      );
+
+      const quantity = Number(item.quantity);
+
+      if (
+        !product ||
+        !Number.isInteger(quantity) ||
+        quantity < 1 ||
+        quantity > 100
+      ) {
+        return res.status(400).json({
+          message: "Invalid product or quantity."
+        });
+      }
+
+      const name = String(item.name ?? "").trim();
+      const number = String(item.number ?? "").trim();
+
+      if (
+        name.length > 50 ||
+        (number && !/^\d{1,3}$/.test(number))
+      ) {
+        return res.status(400).json({
+          message: "Invalid jersey name or number."
+        });
+      }
+
+      const unitPrice =
+        product.price +
+        (name ? 100 : 0) +
+        (number ? 50 : 0);
+
+      verifiedItems.push({
+        id: product.id,
+        productName: product.name,
+        sport: product.sport,
+        colour: item.colour,
+        secondary: item.secondary,
+        pattern: item.pattern,
+        size: item.size,
+        name,
+        number,
+        quantity,
+        unitPrice,
+        totalPrice: unitPrice * quantity
+      });
+    }
+
+    const subtotal = verifiedItems.reduce(
+      (sum, item) => sum + item.totalPrice,
+      0
+    );
+
+    const shipping = subtotal >= 2000 ? 0 : 99;
+    const total = subtotal + shipping;
+
+    const orderId =
+      "SS-" +
+      require("crypto").randomUUID().toUpperCase();
+
+    const paymentStatus =
+      payment === "demo" ? "Demo Paid" : "Pending";
+
+    const status = "Order Placed";
+
+    await db.execute(
+      `INSERT INTO orders (
+        order_id,
+        user_id,
+        customer_details,
+        items,
+        subtotal,
+        shipping,
+        total,
+        payment_method,
+        payment_status,
+        status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        orderId,
+        req.user.id,
+        JSON.stringify(customer),
+        JSON.stringify(verifiedItems),
+        subtotal,
+        shipping,
+        total,
+        payment,
+        paymentStatus,
+        status
+      ]
+    );
+
+    res.status(201).json({
+      message: "Order placed successfully!",
+      order: {
+        orderId,
+        date: new Date().toISOString(),
+        customer,
+        items: verifiedItems,
+        subtotal,
+        shipping,
+        total,
+        payment,
+        paymentStatus,
+        status
+      }
+    });
+
+  } catch (error) {
+    console.error(error.message);
+
+    res.status(500).json({
+      message: "Unable to place order."
+    });
+  }
+});
+
+
+// INDIVIDUAL ORDER HISTORY API
+
+app.get("/api/orders", requireAuth, async (req, res) => {
+  try {
+    const [rows] = await db.execute(
+      `SELECT * FROM orders
+       WHERE user_id = ?
+       ORDER BY created_at DESC`,
+      [req.user.id]
+    );
+
+    const orders = rows.map((row) => ({
+      orderId: row.order_id,
+      date: row.created_at,
+
+      customer:
+        typeof row.customer_details === "string"
+          ? JSON.parse(row.customer_details)
+          : row.customer_details,
+
+      items:
+        typeof row.items === "string"
+          ? JSON.parse(row.items)
+          : row.items,
+
+      subtotal: Number(row.subtotal),
+      shipping: Number(row.shipping),
+      total: Number(row.total),
+      payment: row.payment_method,
+      paymentStatus: row.payment_status,
+      status: row.status
+    }));
+
+    res.json({ orders });
+
+  } catch (error) {
+    console.error(error.message);
+
+    res.status(500).json({
+      message: "Unable to fetch orders."
+    });
+  }
+});
+
+// ADMIN ACCESS PROTECTION
+
+function requireAdmin(req, res, next) {
+  if (!req.user || req.user.role !== "admin") {
+    return res.status(403).json({
+      message: "Admin access required."
+    });
+  }
+
+  next();
+}
+
+
+// ADMIN DASHBOARD API
+
+app.get(
+  "/api/admin/dashboard",
+  requireAuth,
+  requireAdmin,
+  async (req, res) => {
+    try {
+
+      const [orderStats] = await db.execute(`
+        SELECT
+          COUNT(*) AS totalOrders,
+          COALESCE(SUM(total), 0) AS totalRevenue,
+          COUNT(
+            CASE WHEN status != 'Delivered'
+            AND status != 'Cancelled'
+            THEN 1 END
+          ) AS pendingOrders
+        FROM orders
+      `);
+
+      const [customerStats] = await db.execute(`
+        SELECT COUNT(*) AS totalCustomers
+        FROM users
+        WHERE role = 'customer'
+      `);
+
+      const [rows] = await db.execute(`
+        SELECT
+          orders.*,
+          users.name AS account_name,
+          users.email AS account_email
+        FROM orders
+        JOIN users
+          ON orders.user_id = users.id
+        ORDER BY orders.created_at DESC
+      `);
+
+      const orders = rows.map((row) => ({
+        orderId: row.order_id,
+        date: row.created_at,
+        customerName: row.account_name,
+        customerEmail: row.account_email,
+
+        customer:
+          typeof row.customer_details === "string"
+            ? JSON.parse(row.customer_details)
+            : row.customer_details,
+
+        items:
+          typeof row.items === "string"
+            ? JSON.parse(row.items)
+            : row.items,
+
+        subtotal: Number(row.subtotal),
+        shipping: Number(row.shipping),
+        total: Number(row.total),
+        payment: row.payment_method,
+        paymentStatus: row.payment_status,
+        status: row.status
+      }));
+
+      res.json({
+        stats: {
+          totalOrders: Number(orderStats[0].totalOrders),
+          totalRevenue: Number(orderStats[0].totalRevenue),
+          pendingOrders: Number(orderStats[0].pendingOrders),
+          totalCustomers: Number(
+            customerStats[0].totalCustomers
+          )
+        },
+        orders
+      });
+
+    } catch (error) {
+      console.error(error.message);
+
+      res.status(500).json({
+        message: "Unable to load admin dashboard."
+      });
+    }
+  }
+);
+
+
+// ADMIN UPDATE ORDER STATUS
+
+app.patch(
+  "/api/admin/orders/:orderId/status",
+  requireAuth,
+  requireAdmin,
+  async (req, res) => {
+    try {
+      const { orderId } = req.params;
+      const { status } = req.body;
+
+      const allowedStatuses = [
+        "Order Placed",
+        "Confirmed",
+        "In Production",
+        "Shipped",
+        "Delivered",
+        "Cancelled"
+      ];
+
+      if (!allowedStatuses.includes(status)) {
+        return res.status(400).json({
+          message: "Invalid order status."
+        });
+      }
+
+      const [result] = await db.execute(
+        `UPDATE orders
+         SET status = ?
+         WHERE order_id = ?`,
+        [status, orderId]
+      );
+
+      if (result.affectedRows === 0) {
+        return res.status(404).json({
+          message: "Order not found."
+        });
+      }
+
+      res.json({
+        message: "Order status updated successfully!",
+        status
+      });
+
+    } catch (error) {
+      console.error(error.message);
+
+      res.status(500).json({
+        message: "Unable to update order status."
+      });
+    }
+  }
+);
+
+const PORT = Number(process.env.PORT) || 5000;
+
+async function startServer() {
+  try {
+    await db.query("SELECT 1");
+
+    console.log("MySQL database connected successfully!");
+
+    app.listen(PORT, "127.0.0.1", () => {
+      console.log(
+        `Backend running at http://localhost:${PORT}`
+      );
+    });
+
+  } catch (error) {
+    console.error("Database connection failed:");
+    console.error(error.message);
+    process.exit(1);
+  }
+}
+
+startServer();
