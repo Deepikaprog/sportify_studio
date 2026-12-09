@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 
 export default function Checkout({
+  userId,
   items,
   onBack,
   onPlaceOrder
@@ -32,7 +33,7 @@ export default function Checkout({
 
   const requestRef = useRef(null);
 
-  const storageKey = "sportify-pending-checkout";
+  const storageKey = `sportify-pending-checkout-${userId}`;
 
   const subtotal = items.reduce(
     (sum, item) => sum + item.unitPrice * item.quantity,
@@ -62,34 +63,79 @@ export default function Checkout({
     setIsSubmitting(true);
     setError("");
 
-    const payload = {
-      customer: details,
-      items,
-      payment
-    };
-
-    const fingerprint = JSON.stringify(payload);
-
-    if (
-      !requestRef.current ||
-      requestRef.current.fingerprint !== fingerprint
-    ) {
-      requestRef.current = {
-        id: crypto.randomUUID(),
-        fingerprint
-      };
-    }
-
-    const order = {
-      ...payload,
-      requestId: requestRef.current.id,
-      subtotal,
-      shipping,
-      total
-    };
-
     try {
+      const payload = {
+        customer: details,
+        items,
+        payment
+      };
+
+      const encoded = new TextEncoder().encode(
+        JSON.stringify(payload)
+      );
+
+      const digest = await crypto.subtle.digest(
+        "SHA-256",
+        encoded
+      );
+
+      const fingerprint = Array.from(
+        new Uint8Array(digest),
+        byte => byte.toString(16).padStart(2, "0")
+      ).join("");
+
+      let savedRequest = null;
+
+      try {
+        savedRequest = JSON.parse(
+          sessionStorage.getItem(storageKey)
+        );
+      } catch {
+        savedRequest = null;
+      }
+
+      if (savedRequest?.fingerprint === fingerprint &&
+          savedRequest?.id) {
+        requestRef.current = savedRequest;
+      }
+
+      if (
+        !requestRef.current ||
+        requestRef.current.fingerprint !== fingerprint
+      ) {
+        requestRef.current = {
+          id: crypto.randomUUID(),
+          fingerprint
+        };
+      }
+
+      try {
+      sessionStorage.setItem(
+          storageKey,
+          JSON.stringify(requestRef.current)
+        );
+      } catch {
+        console.warn("Session storage unavailable.");
+      }
+
+      const order = {
+        ...payload,
+        requestId: requestRef.current.id,
+        subtotal,
+        shipping,
+        total
+      };
+
       await onPlaceOrder(order);
+
+      try {
+        sessionStorage.removeItem(storageKey);
+      } catch {
+        console.warn("Unable to clear session storage.");
+      }
+
+      requestRef.current = null;
+
     } catch (err) {
       setError(err.message || "Unable to place order.");
     } finally {

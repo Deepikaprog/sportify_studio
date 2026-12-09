@@ -301,6 +301,7 @@ function App() {
   if (checkoutOpen) {
     return (
       <Checkout
+        userId={user?.id}
         items={cartItems}
         onBack={() => {
           setCheckoutOpen(false);

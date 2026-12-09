@@ -8,6 +8,7 @@ const cookieParser = require("cookie-parser");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
+const { rateLimit } = require("express-rate-limit");
 const products = require("./products");
 const app = express();
 
@@ -163,7 +164,18 @@ app.post("/api/auth/register", async (req, res) => {
 
 // LOGIN API
 
-app.post("/api/auth/login", async (req, res) => {
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skipSuccessfulRequests: true,
+  message: {
+    message: "Too many login attempts. Try again after 15 minutes."
+  }
+});
+
+app.post("/api/auth/login", loginLimiter, async (req, res) => {
   try {
     const { email, password } = req.body;
 
@@ -412,7 +424,23 @@ app.post("/api/orders", requireAuth, async (req, res) => {
         });
       }
     }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email.trim())) {
+      return res.status(400).json({
+        message: "Invalid email address."
+      });
+    }
 
+    if (!/^[0-9]{10}$/.test(customer.phone.trim())) {
+      return res.status(400).json({
+        message: "Phone number must contain 10 digits."
+      });
+    }
+
+    if (!/^[1-9][0-9]{5}$/.test(customer.pincode.trim())) {
+      return res.status(400).json({
+        message: "Invalid Indian PIN code."
+      });
+    }
     if (!["cod", "demo"].includes(payment)) {
       return res.status(400).json({
         message: "Invalid payment method."
@@ -422,6 +450,15 @@ app.post("/api/orders", requireAuth, async (req, res) => {
     const verifiedItems = [];
 
     for (const item of items) {
+      if (
+        !item ||
+        typeof item !== "object" ||
+        Array.isArray(item)
+      ) {
+        return res.status(400).json({
+          message: "Invalid cart item."
+        });
+      }
       const product = products.find(
         (p) => p.id === Number(item.id)
       );
@@ -439,12 +476,40 @@ app.post("/api/orders", requireAuth, async (req, res) => {
         });
       }
 
+      const validColour = /^#[0-9a-fA-F]{6}$/;
+
+      if (
+        typeof item.colour !== "string" ||
+        typeof item.secondary !== "string" ||
+        !validColour.test(item.colour) ||
+        !validColour.test(item.secondary)
+      ) {
+        return res.status(400).json({
+          message: "Invalid jersey colour."
+        });
+      }
+
+      const allowedSizes = ["S", "M", "L", "XL", "XXL"];
+
+      const allowedPatterns = ["solid", "diagonal", "stripes"];
+
+      if (!allowedSizes.includes(item.size)) {
+        return res.status(400).json({
+          message: "Invalid jersey size."
+        });
+      }
+
+      if (!allowedPatterns.includes(item.pattern)) {
+        return res.status(400).json({
+          message: "Invalid jersey pattern."
+        });
+      }
       const name = String(item.name ?? "").trim();
       const number = String(item.number ?? "").trim();
 
       if (
-        name.length > 50 ||
-        (number && !/^\d{1,3}$/.test(number))
+        name.length > 15 ||
+        (number && !/^\d{1,2}$/.test(number))
       ) {
         return res.status(400).json({
           message: "Invalid jersey name or number."
