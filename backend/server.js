@@ -10,6 +10,7 @@ const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
 const { rateLimit } = require("express-rate-limit");
 const products = require("./products");
+const catalogue = require("./catalogue.json");
 const app = express();
 
 app.use(cors({
@@ -17,7 +18,7 @@ app.use(cors({
   credentials: true
 }));
 
-app.use(express.json());
+app.use(express.json({ limit: "8mb" }));
 app.use(cookieParser());
 
 const db = mysql.createPool({
@@ -459,9 +460,8 @@ app.post("/api/orders", requireAuth, async (req, res) => {
           message: "Invalid cart item."
         });
       }
-      const product = products.find(
-        (p) => p.id === Number(item.id)
-      );
+      const modern = typeof item.catalogProductId === "string";
+      const product = modern ? catalogue.find(p => p.id === item.catalogProductId) : products.find(p => p.id === Number(item.id));
 
       const quantity = Number(item.quantity);
 
@@ -489,9 +489,9 @@ app.post("/api/orders", requireAuth, async (req, res) => {
         });
       }
 
-      const allowedSizes = ["S", "M", "L", "XL", "XXL"];
+      const allowedSizes = modern ? product.sizes : ["S", "M", "L", "XL", "XXL"];
 
-      const allowedPatterns = ["solid", "diagonal", "stripes"];
+      const allowedPatterns = modern ? ["solid", "stripes", "horizontal", "diagonal", "gradient", "geometric", "abstract", "dotted", "camo", "wave", "grid", "speedlines", "chessboard", "target", "lightning", "tricolour"] : ["solid", "diagonal", "stripes"];
 
       if (!allowedSizes.includes(item.size)) {
         return res.status(400).json({
@@ -508,8 +508,8 @@ app.post("/api/orders", requireAuth, async (req, res) => {
       const number = String(item.number ?? "").trim();
 
       if (
-        name.length > 15 ||
-        (number && !/^\d{1,2}$/.test(number))
+        name.length > (modern ? 18 : 15) ||
+        (number && !(modern ? /^\d{1,3}$/ : /^\d{1,2}$/).test(number))
       ) {
         return res.status(400).json({
           message: "Invalid jersey name or number."
@@ -519,9 +519,22 @@ app.post("/api/orders", requireAuth, async (req, res) => {
       const unitPrice =
         product.price +
         (name ? 100 : 0) +
-        (number ? 50 : 0);
+        (number && (!modern || (product.garmentType !== "skirt" && product.sportSlug !== "chess")) ? 50 : 0);
 
+      const design = item.designSnapshot;
+      if (modern && (!design || typeof design !== "object" || Array.isArray(design) ||
+          design.productId !== product.id || design.garmentType !== product.garmentType ||
+          design.size !== item.size || design.patternId !== item.pattern ||
+          !design.colours || Object.values(design.colours).some(c => typeof c !== "string" || !validColour.test(c)) ||
+          !Array.isArray(design.logos) || design.logos.length > 20 ||
+          !Array.isArray(design.teamRoster) || design.teamRoster.length > 100 ||
+          (design.teamRoster.length > 0 && design.teamRoster.length !== quantity) ||
+          JSON.stringify(design).length > 2000000)) {
+        return res.status(400).json({ message: "Invalid or oversized customization design." });
+      }
       verifiedItems.push({
+        ...(modern ? { catalogProductId: product.id, garmentType: product.garmentType,
+          fabric: design.fabric, teamName: design.text?.teamName || "", designSnapshot: design } : {}),
         id: product.id,
         productName: product.name,
         sport: product.sport,

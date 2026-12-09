@@ -1,5 +1,5 @@
 
-import { useState, useRef } from "react";
+import { useState } from "react";
 import {
   ArrowLeft,
   MapPin,
@@ -8,7 +8,6 @@ import {
 } from "lucide-react";
 
 export default function Checkout({
-  userId,
   items,
   onBack,
   onPlaceOrder
@@ -24,16 +23,6 @@ export default function Checkout({
   });
 
   const [payment, setPayment] = useState("cod");
-
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const [error, setError] = useState("");
-
-  const submittingRef = useRef(false);
-
-  const requestRef = useRef(null);
-
-  const storageKey = `sportify-pending-checkout-${userId}`;
 
   const subtotal = items.reduce(
     (sum, item) => sum + item.unitPrice * item.quantity,
@@ -51,108 +40,32 @@ export default function Checkout({
       [e.target.name]: e.target.value
     }));
   }
-  
-  async function handleSubmit(e) {
+
+  function handleSubmit(e) {
     e.preventDefault();
 
-    if (items.length === 0 || submittingRef.current) {
-      return;
-    }
+    if (items.length === 0) return;
 
-    submittingRef.current = true;
-    setIsSubmitting(true);
-    setError("");
+    const order = {
+      orderId: "SS-" + crypto.randomUUID().slice(0, 8).toUpperCase(),
+      date: new Date().toISOString(),
+      customer: details,
+      items: items,
+      subtotal,
+      shipping,
+      total,
+      payment,
+      paymentStatus: "Not paid",
+      status: "Order Placed"
+    };
 
-    try {
-      const payload = {
-        customer: details,
-        items,
-        payment
-      };
-
-      const encoded = new TextEncoder().encode(
-        JSON.stringify(payload)
-      );
-
-      const digest = await crypto.subtle.digest(
-        "SHA-256",
-        encoded
-      );
-
-      const fingerprint = Array.from(
-        new Uint8Array(digest),
-        byte => byte.toString(16).padStart(2, "0")
-      ).join("");
-
-      let savedRequest = null;
-
-      try {
-        savedRequest = JSON.parse(
-          sessionStorage.getItem(storageKey)
-        );
-      } catch {
-        savedRequest = null;
-      }
-
-      if (savedRequest?.fingerprint === fingerprint &&
-          savedRequest?.id) {
-        requestRef.current = savedRequest;
-      }
-
-      if (
-        !requestRef.current ||
-        requestRef.current.fingerprint !== fingerprint
-      ) {
-        requestRef.current = {
-          id: crypto.randomUUID(),
-          fingerprint
-        };
-      }
-
-      try {
-      sessionStorage.setItem(
-          storageKey,
-          JSON.stringify(requestRef.current)
-        );
-      } catch {
-        console.warn("Session storage unavailable.");
-      }
-
-      const order = {
-        ...payload,
-        requestId: requestRef.current.id,
-        subtotal,
-        shipping,
-        total
-      };
-
-      await onPlaceOrder(order);
-
-      try {
-        sessionStorage.removeItem(storageKey);
-      } catch {
-        console.warn("Unable to clear session storage.");
-      }
-
-      requestRef.current = null;
-
-    } catch (err) {
-      setError(err.message || "Unable to place order.");
-    } finally {
-      submittingRef.current = false;
-      setIsSubmitting(false);
-    }
+    onPlaceOrder(order);
   }
-
 
   return (
     <section className="checkout-page">
 
-      <button
-        className="back-btn"
-        onClick={onBack}
-        disabled={isSubmitting}
-      >
+      <button className="back-btn" onClick={onBack}>
         <ArrowLeft size={20} />
         Back to Cart
       </button>
@@ -355,20 +268,11 @@ export default function Checkout({
           <button
             type="submit"
             className="add-cart-btn"
-            disabled={items.length === 0 || isSubmitting}
+            disabled={items.length === 0}
           >
             <ShieldCheck size={22} />
-
-            {isSubmitting
-              ? "Placing Order..."
-              : "Place Demo Order"}
+            Place Demo Order
           </button>
-
-{error && (
-  <p style={{ color: "#ff5555", marginTop: "10px" }}>
-    {error}
-  </p>
-)}
 
           <p className="shipping-note">
             Demo checkout — no actual transaction.
