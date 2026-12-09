@@ -32,5 +32,11 @@ CREATE TABLE IF NOT EXISTS orders (
     status VARCHAR(30) DEFAULT 'Order Placed',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 
+    request_id VARCHAR(64) DEFAULT NULL,
+    request_hash CHAR(64) DEFAULT NULL,
+    request_hash CHAR(64) DEFAULT NULL,
+
+    UNIQUE KEY unique_order_request (user_id, request_id),
+
     FOREIGN KEY (user_id) REFERENCES users(id)
 );

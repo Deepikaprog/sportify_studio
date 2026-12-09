@@ -154,53 +154,47 @@ function App() {
   }
 
   
+  
   async function placeOrder(order) {
     if (!user) {
-      alert("Please login before placing an order.");
-
-      setCheckoutOpen(false);
-      setCartOpen(false);
-      setAuthOpen(true);
-
-      return;
+      throw new Error("Please login before placing an order.");
     }
 
-    try {
-      const response = await fetch(
-        "http://localhost:5000/api/orders",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json"
-          },
-          credentials: "include",
-          body: JSON.stringify(order)
-        }
-      );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message);
+    const response = await fetch(
+      "http://localhost:5000/api/orders",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        credentials: "include",
+        body: JSON.stringify(order)
       }
+    );
 
-      const newOrder = data.order;
+    const data = await response.json();
 
-      setOrders((previous) => [
-        newOrder,
-        ...previous
-      ]);
-
-      setCartItems([]);
-      setCheckoutOpen(false);
-      setCartOpen(false);
-      setSuccessOrder(newOrder);
-
-      window.scrollTo(0, 0);
-
-    } catch (error) {
-      alert(error.message || "Unable to place order.");
+    if (!response.ok) {
+      throw new Error(
+        data.message || "Unable to place order."
+      );
     }
+
+    const newOrder = data.order;
+
+    setOrders((previous) => [
+      newOrder,
+      ...previous.filter(
+        (item) => item.orderId !== newOrder.orderId
+      )
+    ]);
+
+    setCartItems([]);
+    setCheckoutOpen(false);
+    setCartOpen(false);
+    setSuccessOrder(newOrder);
+
+    window.scrollTo(0, 0);
   }
 
   async function handleAuth(details) {

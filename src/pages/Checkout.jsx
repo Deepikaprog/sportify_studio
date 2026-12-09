@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 import {
   ArrowLeft,
   MapPin,
@@ -24,6 +24,16 @@ export default function Checkout({
 
   const [payment, setPayment] = useState("cod");
 
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const [error, setError] = useState("");
+
+  const submittingRef = useRef(false);
+
+  const requestRef = useRef(null);
+
+  const storageKey = "sportify-pending-checkout";
+
   const subtotal = items.reduce(
     (sum, item) => sum + item.unitPrice * item.quantity,
     0
@@ -40,32 +50,63 @@ export default function Checkout({
       [e.target.name]: e.target.value
     }));
   }
-
-  function handleSubmit(e) {
+  
+  async function handleSubmit(e) {
     e.preventDefault();
 
-    if (items.length === 0) return;
+    if (items.length === 0 || submittingRef.current) {
+      return;
+    }
 
-    const order = {
-      orderId: "SS-" + crypto.randomUUID().slice(0, 8).toUpperCase(),
-      date: new Date().toISOString(),
+    submittingRef.current = true;
+    setIsSubmitting(true);
+    setError("");
+
+    const payload = {
       customer: details,
-      items: items,
-      subtotal,
-      shipping,
-      total,
-      payment,
-      paymentStatus: "Not paid",
-      status: "Order Placed"
+      items,
+      payment
     };
 
-    onPlaceOrder(order);
+    const fingerprint = JSON.stringify(payload);
+
+    if (
+      !requestRef.current ||
+      requestRef.current.fingerprint !== fingerprint
+    ) {
+      requestRef.current = {
+        id: crypto.randomUUID(),
+        fingerprint
+      };
+    }
+
+    const order = {
+      ...payload,
+      requestId: requestRef.current.id,
+      subtotal,
+      shipping,
+      total
+    };
+
+    try {
+      await onPlaceOrder(order);
+    } catch (err) {
+      setError(err.message || "Unable to place order.");
+    } finally {
+      submittingRef.current = false;
+      setIsSubmitting(false);
+    }
   }
+
 
   return (
     <section className="checkout-page">
 
-      <button className="back-btn" onClick={onBack}>
+      <button
+        className="back-btn"
+        onClick={onBack}
+        disabled={isSubmitting}
+      >
         <ArrowLeft size={20} />
         Back to Cart
       </button>
@@ -268,11 +309,20 @@ export default function Checkout({
           <button
             type="submit"
             className="add-cart-btn"
-            disabled={items.length === 0}
+            disabled={items.length === 0 || isSubmitting}
           >
             <ShieldCheck size={22} />
-            Place Demo Order
+
+            {isSubmitting
+              ? "Placing Order..."
+              : "Place Demo Order"}
           </button>
+
+{error && (
+  <p style={{ color: "#ff5555", marginTop: "10px" }}>
+    {error}
+  </p>
+)}
 
           <p className="shipping-note">
             Demo checkout — no actual transaction.

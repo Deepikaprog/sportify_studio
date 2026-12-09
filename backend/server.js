@@ -7,6 +7,7 @@ const cors = require("cors");
 const cookieParser = require("cookie-parser");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const crypto = require("crypto");
 const products = require("./products");
 const app = express();
 
@@ -319,7 +320,70 @@ async function requireAuth(req, res, next) {
 
 app.post("/api/orders", requireAuth, async (req, res) => {
   try {
-    const { customer, items, payment } = req.body;
+    const { customer, items, payment, requestId } = req.body;
+
+    if (
+      typeof requestId !== "string" ||
+      !/^[a-zA-Z0-9-]{1,64}$/.test(requestId)
+    ) {
+      return res.status(400).json({
+        message: "Invalid checkout request ID."
+      });
+    }
+
+    const requestHash = crypto
+      .createHash("sha256")
+      .update(JSON.stringify({
+        customer,
+        items,
+        payment
+      }))
+      .digest("hex");
+
+    const [existingOrders] = await db.execute(
+      `SELECT * FROM orders
+       WHERE user_id = ? AND request_id = ?`,
+      [req.user.id, requestId]
+    );
+
+    
+    if (existingOrders.length > 0) {
+      const row = existingOrders[0];
+      if (
+        row.request_hash &&
+        row.request_hash !== requestHash
+      ) {
+        return res.status(409).json({
+          message: "Request ID already used with different order details."
+        });
+      }
+      return res.status(200).json({
+        message: "Existing order recovered successfully!",
+        recovered: true,
+        order: {
+          orderId: row.order_id,
+          date: row.created_at,
+
+          customer:
+            typeof row.customer_details === "string"
+              ? JSON.parse(row.customer_details)
+              : row.customer_details,
+
+          items:
+            typeof row.items === "string"
+              ? JSON.parse(row.items)
+              : row.items,
+
+          subtotal: Number(row.subtotal),
+          shipping: Number(row.shipping),
+          total: Number(row.total),
+          payment: row.payment_method,
+          paymentStatus: row.payment_status,
+          status: row.status
+        }
+      });
+    }
+
 
     if (
       !customer ||
@@ -425,6 +489,7 @@ app.post("/api/orders", requireAuth, async (req, res) => {
 
     const status = "Order Placed";
 
+    
     await db.execute(
       `INSERT INTO orders (
         order_id,
@@ -436,8 +501,10 @@ app.post("/api/orders", requireAuth, async (req, res) => {
         total,
         payment_method,
         payment_status,
-        status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        status,
+        request_id,
+        request_hash
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         orderId,
         req.user.id,
@@ -448,7 +515,9 @@ app.post("/api/orders", requireAuth, async (req, res) => {
         total,
         payment,
         paymentStatus,
-        status
+        status,
+        requestId,
+        requestHash
       ]
     );
 
@@ -468,13 +537,78 @@ app.post("/api/orders", requireAuth, async (req, res) => {
       }
     });
 
-  } catch (error) {
-    console.error(error.message);
+    }catch (error) {
+      if (error.code === "ER_DUP_ENTRY") {
+        try {
+          const [rows] = await db.execute(
+            `SELECT * FROM orders
+             WHERE user_id = ? AND request_id = ?`,
+            [req.user.id, req.body.requestId]
+          );
 
-    res.status(500).json({
-      message: "Unable to place order."
-    });
-  }
+          if (rows.length > 0) {
+            const row = rows[0];
+
+            const retryHash = crypto
+              .createHash("sha256")
+              .update(JSON.stringify({
+                customer: req.body.customer,
+                items: req.body.items,
+                payment: req.body.payment
+              }))
+              .digest("hex");
+
+            if (
+              row.request_hash &&
+              row.request_hash !== retryHash
+            ) {
+              return res.status(409).json({
+                message: "Request ID already used with different order details."
+              });
+            }
+
+            return res.status(200).json({
+              message: "Existing order recovered successfully!",
+              recovered: true,
+              order: {
+                orderId: row.order_id,
+                date: row.created_at,
+
+                customer:
+                  typeof row.customer_details === "string"
+                    ? JSON.parse(row.customer_details)
+                    : row.customer_details,
+
+                items:
+                  typeof row.items === "string"
+                    ? JSON.parse(row.items)
+                    : row.items,
+
+                subtotal: Number(row.subtotal),
+                shipping: Number(row.shipping),
+                total: Number(row.total),
+                payment: row.payment_method,
+                paymentStatus: row.payment_status,
+                status: row.status
+              }
+            });
+          }
+        } catch (recoveryError) {
+          console.error(recoveryError.message);
+        }
+
+        return res.status(409).json({
+          message: "Duplicate order request detected."
+        });
+      }
+
+
+      console.error(error.message);
+
+      res.status(500).json({
+        message: "Unable to place order."
+      });
+    }
 });
 
 
