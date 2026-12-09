@@ -1,10 +1,11 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { CreditCard, MapPin, ShieldCheck } from "lucide-react";
 import { Breadcrumbs } from "../../Navigation";
 import { INDIAN_STATES_AND_UTS } from "../../../constants/indianStates";
 import { useAuth, useCart, useToast, useUserLibrary } from "../../../hooks";
 import { orderApi } from "../../../services";
+import { paymentApi } from "../../../services/paymentApi";
 import { formatINR } from "../../../utils/formatters";
 import { isValidEmail, isValidIndianMobile, isValidIndianPincode } from "../../../utils/validators";
 import "../styles/checkout.css";
@@ -30,7 +31,35 @@ export function CheckoutPage() {
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const [error, setError] = useState("");
+  const [paymentConfig, setPaymentConfig] = useState({
+    enabled: false,
+    mode: "test",
+    keyId: null
+  });
 
+  useEffect(() => {
+    if (!user) return;
+
+    let active = true;
+
+    paymentApi.getConfig()
+      .then((config) => {
+        if (active) setPaymentConfig(config);
+      })
+      .catch(() => {
+        if (active) {
+          setPaymentConfig({
+            enabled: false,
+            mode: "test",
+            keyId: null
+          });
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
   if (!user) {
     return (
       <div className="si-container si-checkout-gate">
@@ -68,6 +97,21 @@ export function CheckoutPage() {
   };
 
   const handleSubmit = async (event) => {
+    event.preventDefault();
+    if (submittingRef.current) return;
+    setError("");
+    if (payment === "razorpay") {
+      if (
+        !paymentConfig.enabled ||
+        paymentConfig.mode !== "test"
+      ) {
+        setError("Test payment gateway is unavailable.");
+        return;
+      }
+
+      setError("Test payment checkout is not yet enabled.");
+      return;
+    }
     event.preventDefault();
     if (submittingRef.current) return;
     setError("");
@@ -324,6 +368,21 @@ export function CheckoutPage() {
                 <div>
                   <strong>Simulated Online / UPI Checkout (Demo)</strong>
                   <span>Records a test order through the Sportify backend API with no real payment.</span>
+                </div>
+              </label>
+              <label className="si-pay-card">
+                <input
+                  type="radio"
+                  name="payment"
+                  value="razorpay"
+                  disabled
+                />
+                <div>
+                  <strong>Razorpay Secure Checkout (Test Mode)</strong>
+                  <span>
+                    UPI, Debit Card, Credit Card and Net Banking.
+                    Test gateway configuration pending.
+                  </span>
                 </div>
               </label>
             </section>

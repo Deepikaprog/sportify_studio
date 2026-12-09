@@ -11,6 +11,7 @@ const crypto = require("crypto");
 const { rateLimit } = require("express-rate-limit");
 const products = require("./products");
 const catalogue = require("./catalogue.json");
+const { registerPaymentRoutes } = require("./paymentRoutes");
 const app = express();
 
 app.use(cors({
@@ -442,9 +443,14 @@ app.post("/api/orders", requireAuth, async (req, res) => {
         message: "Invalid Indian PIN code."
       });
     }
-    if (!["cod", "demo"].includes(payment)) {
+    if (!["cod", "demo", "razorpay"].includes(payment)) {
       return res.status(400).json({
         message: "Invalid payment method."
+      });
+    }
+    if (payment === "razorpay") {
+      return res.status(503).json({
+        message: "Online payment integration is not yet enabled."
       });
     }
 
@@ -565,7 +571,10 @@ app.post("/api/orders", requireAuth, async (req, res) => {
     const paymentStatus =
       payment === "demo" ? "Demo Paid" : "Pending";
 
-    const status = "Order Placed";
+    const status =
+      payment === "razorpay"
+        ? "Awaiting Payment"
+        : "Order Placed";
 
     
     await db.execute(
@@ -861,13 +870,17 @@ app.patch(
       const [result] = await db.execute(
         `UPDATE orders
          SET status = ?
-         WHERE order_id = ?`,
+         WHERE order_id = ?
+         AND (
+           payment_method <> 'razorpay'
+           OR payment_status = 'Paid'
+         )`,
         [status, orderId]
       );
 
       if (result.affectedRows === 0) {
-        return res.status(404).json({
-          message: "Order not found."
+        return res.status(409).json({
+          message: "Order not found or payment is pending."
         });
       }
 
@@ -885,7 +898,7 @@ app.patch(
     }
   }
 );
-
+registerPaymentRoutes(app, db, requireAuth);
 const PORT = Number(process.env.PORT) || 5000;
 
 async function startServer() {
