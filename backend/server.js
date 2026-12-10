@@ -12,9 +12,9 @@ const { rateLimit } = require("express-rate-limit");
 const products = require("./products");
 const catalogue = require("./catalogue.json");
 const app = express();
-
+const path = require("path");
 app.use(cors({
-  origin: "http://localhost:5173",
+  origin: process.env.APP_ORIGIN || "http://localhost:5173",
   credentials: true
 }));
 
@@ -890,6 +890,21 @@ app.patch(
   }
 );
 registerGoogleAuth(app, db, createSession);
+if (process.env.NODE_ENV === "production") {
+  const frontendPath = path.join(__dirname, "../dist");
+
+  app.use("/api", (req, res) => {
+    res.status(404).json({
+      message: "API endpoint not found."
+    });
+  });
+
+  app.use(express.static(frontendPath));
+
+  app.get("/{*splat}", (req, res) => {
+    res.sendFile(path.join(frontendPath, "index.html"));
+  });
+}
 const PORT = Number(process.env.PORT) || 5000;
 
 async function startServer() {
@@ -898,7 +913,7 @@ async function startServer() {
 
     console.log("MySQL database connected successfully!");
 
-    app.listen(PORT, "127.0.0.1", () => {
+    app.listen(PORT, "0.0.0.0", () => {
       console.log(
         `Backend running at http://localhost:${PORT}`
       );

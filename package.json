@@ -5,10 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "start": "NODE_ENV=production node server.js",
+    "start": "node backend/server.js",
     "build": "vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "build:deploy": "npm ci --prefix backend && npm run build"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",

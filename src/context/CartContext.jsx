@@ -1,11 +1,25 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { storageService } from "../services";
 import { calculateShipping } from "../utils/formatters";
+import { useAuth } from "./AuthContext";
 
-const CART_STORAGE_KEY = "sportify-cart";
 const CartContext = createContext(null);
 
 export function CartProvider({ children }) {
+  const { user } = useAuth();
+
+  return (
+    <ScopedCartProvider
+      key={user?.id ?? "guest"}
+      accountId={user?.id ?? "guest"}
+    >
+      {children}
+    </ScopedCartProvider>
+  );
+}
+
+function ScopedCartProvider({ children, accountId }) {
+  const CART_STORAGE_KEY = `sportify-cart-${accountId}`;
   const [items, setItems] = useState(() => storageService.get(CART_STORAGE_KEY, []));
 
   useEffect(() => {

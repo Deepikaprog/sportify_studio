@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { storageService } from "../services";
-
+import { useAuth } from "./AuthContext";
 const DESIGNS_KEY = "sportify-india-saved-designs";
 const WISHLIST_KEY = "sportify-india-wishlist";
 const ADDRESSES_KEY = "sportify-india-addresses";
@@ -9,6 +9,23 @@ const ENQUIRIES_KEY = "sportify-india-bulk-enquiries";
 const UserLibraryContext = createContext(null);
 
 export function UserLibraryProvider({ children }) {
+  const { user } = useAuth();
+
+  return (
+    <ScopedUserLibraryProvider
+      key={user?.id ?? "guest"}
+      accountId={user?.id ?? "guest"}
+    >
+      {children}
+    </ScopedUserLibraryProvider>
+  );
+}
+
+function ScopedUserLibraryProvider({ children, accountId }) {
+  const DESIGNS_KEY = `sportify-designs-${accountId}`;
+  const WISHLIST_KEY = `sportify-wishlist-${accountId}`;
+  const ADDRESSES_KEY = `sportify-addresses-${accountId}`;
+  const ENQUIRIES_KEY = `sportify-enquiries-${accountId}`;
   const [savedDesigns, setSavedDesigns] = useState(() =>
     storageService.get(DESIGNS_KEY, [])
   );
