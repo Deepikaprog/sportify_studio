@@ -1,3 +1,5 @@
+﻿import { Sparkles } from "lucide-react";
+import { AIDesignAssistant } from "./AIDesignAssistant";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -48,6 +50,7 @@ import type { MaterialRegionId } from "../types/garment.types";
 import "../styles/customizer.css";
 
 const TABS = [
+  { id: "ai", label: "AI Design", icon: Sparkles },
   { id: "garment", label: "Garment", icon: Shirt },
   { id: "colours", label: "Colours", icon: Palette },
   { id: "patterns", label: "Patterns", icon: Grid },
@@ -210,7 +213,7 @@ export function CustomizerStudioShell({
   function handleApplyTemplate(tpl: any) {
     updateDesign((curr) => ({
       ...curr,
-      title: `${sportConfig.name} — ${tpl.name}`,
+      title: `${sportConfig.name} â€” ${tpl.name}`,
       patternId: tpl.patternId,
       colours: normalizeDesignColours({
         ...curr.colours,
@@ -226,7 +229,7 @@ export function CustomizerStudioShell({
         colour: tpl.textColour || curr.text.colour
       }
     }));
-    setDesignTitle(`${sportConfig.name} — ${tpl.name}`);
+    setDesignTitle(`${sportConfig.name} â€” ${tpl.name}`);
     showToast(`Applied "${tpl.name}" template`, "success");
   }
 
@@ -327,11 +330,19 @@ export function CustomizerStudioShell({
 
         <div className="cust-topbar-meta">
           <span>{sportConfig.name} 3D Studio</span>
-          <span>·</span>
+          <span>Â·</span>
           <span>{activeProduct.name}</span>
-          <span>·</span>
+          <span>Â·</span>
           <span className="tabular-nums">{formatINR(pricing.unitPrice)} / unit</span>
           <button
+  type="button"
+  className={`cust-ai-topbar-btn ${activeTab === "ai" ? "active" : ""}`}
+  onClick={() => setActiveTab("ai")}
+>
+  <Sparkles size={14} />
+  AI Design
+</button>
+<button
             type="button"
             className="cust-audit-btn"
             onClick={() => setValidationDrawerOpen(true)}
@@ -461,7 +472,7 @@ export function CustomizerStudioShell({
             )}
 
             <div className="cust-stage-caption">
-              Drag to rotate 360° · Scroll to zoom · Anatomically sculpted 3D garment prototype
+              Drag to rotate 360Â° Â· Scroll to zoom Â· Anatomically sculpted 3D garment prototype
             </div>
           </div>
         </section>
@@ -469,6 +480,25 @@ export function CustomizerStudioShell({
         {/* RIGHT PANEL: Active Controls + Live Price Estimate */}
         <aside className="cust-right-panel">
           <div className="cust-right-scroll">
+            {activeTab === "ai" && (
+              <AIDesignAssistant
+                design={design}
+                sportConfig={sportConfig}
+                activeProduct={activeProduct}
+                updateDesign={updateDesign}
+                onResetAll={() => {
+                  resetDesign(
+                    createInitialDesign(
+                      sportConfig,
+                      activeProduct,
+                      sportConfig.templates[0]
+                    )
+                  );
+                  showToast("Design reset to sport default.");
+                }}
+                onShowToast={showToast}
+              />
+            )}
             {activeTab === "garment" && (
               <div className="cust-panel-stack">
                 <span className="cust-field-label">Garment Configuration</span>
@@ -611,7 +641,7 @@ export function CustomizerStudioShell({
                         updateDesign({ quantity: Math.max(1, design.quantity - 1) })
                       }
                     >
-                      −
+                      âˆ’
                     </button>
                     <span className="tabular-nums">{design.quantity}</span>
                     <button
@@ -777,7 +807,7 @@ export function CustomizerStudioShell({
                   <div className="cust-roster-list">
                     {design.teamRoster.map((player) => (
                       <div key={player.id} className="cust-roster-row">
-                        <span className="tabular-nums">#{player.number || "—"}</span>
+                        <span className="tabular-nums">#{player.number || "â€”"}</span>
                         <strong>{player.name || "Unnamed"}</strong>
                         <span>{player.size}</span>
                         <button
@@ -807,7 +837,7 @@ export function CustomizerStudioShell({
             </div>
             <div className="cust-price-row">
               <span>Quantity</span>
-              <span>× {pricing.effectiveQuantity}</span>
+              <span>Ã— {pricing.effectiveQuantity}</span>
             </div>
             <div className="cust-price-total">
               <strong>Estimated Total</strong>
@@ -882,7 +912,7 @@ export function CustomizerStudioShell({
             onClick={handleAddToCart}
           >
             <ShoppingBag size={16} />
-            Add to Cart · {formatINR(pricing.estimatedTotal)}
+            Add to Cart Â· {formatINR(pricing.estimatedTotal)}
           </button>
         </div>
       </footer>
@@ -894,3 +924,4 @@ export function CustomizerStudioShell({
     </div>
   );
 }
+

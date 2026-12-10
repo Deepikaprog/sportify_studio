@@ -1,5 +1,5 @@
-
 require("dotenv").config();
+const { registerAIDesignRoutes } = require("./aiDesignRoutes");
 const { registerGoogleAuth } = require("./googleAuth");
 const express = require("express");
 const mysql = require("mysql2/promise");
@@ -890,6 +890,7 @@ app.patch(
   }
 );
 registerGoogleAuth(app, db, createSession);
+registerAIDesignRoutes(app, requireAuth, catalogue);
 if (process.env.NODE_ENV === "production") {
   const frontendPath = path.join(__dirname, "../dist");
 
