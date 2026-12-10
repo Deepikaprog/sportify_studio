@@ -1,3 +1,4 @@
+import { ThemeToggle } from "../../../components/ThemeToggle";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -127,15 +128,19 @@ export function AdminDashboardPage() {
             <h1>Sportify India Admin Dashboard</h1>
             <p>Live orders and customer metrics synced from `/api/admin/dashboard`.</p>
           </div>
-          <button
-            type="button"
-            className="si-btn si-btn-outline si-btn-sm"
-            onClick={handleRefresh}
-            disabled={loading || updatingId !== null}
-          >
+          <div className="si-admin-header-actions">
+            <ThemeToggle variant="segmented" />
+
+            <button
+              type="button"
+              className="si-btn si-btn-outline si-btn-sm"
+              onClick={handleRefresh}
+              disabled={loading || updatingId !== null}
+            >
             <RefreshCw size={15} />
             {loading ? "Loading..." : "Refresh Data"}
-          </button>
+            </button>
+          </div>
         </div>
 
         {error && <div className="si-form-error" style={{ marginBottom: 18 }}>{error}</div>}

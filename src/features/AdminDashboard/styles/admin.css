@@ -164,3 +164,9 @@
     grid-template-columns: 1fr;
   }
 }
+.si-admin-header-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}

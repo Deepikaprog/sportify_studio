@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { X } from "lucide-react";
 import { ALL_SPORTS } from "../../Sports";
 import "../styles/navigation.css";
-
+import { ThemeToggle } from "../../../components/ThemeToggle";
 export function MobileMenu({ open, onClose, user }) {
   if (!open) return null;
 
@@ -15,7 +15,7 @@ export function MobileMenu({ open, onClose, user }) {
             <X size={20} />
           </button>
         </div>
-
+        <ThemeToggle variant="segmented" />
         <nav className="si-mobile-links">
           <Link to="/" onClick={onClose}>Home</Link>
           <Link to="/sports" onClick={onClose}>All 15 Sports</Link>

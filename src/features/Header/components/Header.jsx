@@ -1,3 +1,4 @@
+import { ThemeToggle } from "../../../components/ThemeToggle";
 import { useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import {
@@ -73,6 +74,7 @@ export function Header() {
           </nav>
 
           <div className="si-header-actions">
+            <ThemeToggle />
             <button
               type="button"
               className="si-icon-btn"
