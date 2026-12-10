@@ -3,12 +3,12 @@ import { Link, useLocation, useNavigate, useSearchParams } from "react-router-do
 import { Lock, LogIn, Mail, User, UserPlus } from "lucide-react";
 import { useAuth, useToast } from "../../../hooks";
 import "../styles/auth.css";
-
+import { GoogleSignInButton } from "../components/GoogleSignInButton";
 export function AuthPage({ defaultMode = "login" }) {
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { user, login, register } = useAuth();
+  const { user, login, loginWithGoogle, register } = useAuth();
   const { showToast } = useToast();
 
   const initialMode = location.pathname === "/register" ? "register" : defaultMode;
@@ -42,7 +42,21 @@ export function AuthPage({ defaultMode = "login" }) {
       </div>
     );
   }
+  const handleGoogleCredential = async (credential) => {
+    setError("");
+    setSubmitting(true);
 
+    try {
+      await loginWithGoogle(credential);
+      showToast("Signed in with Google!", "success");
+      navigate(redirectTo);
+    } catch (err) {
+      setError(err.message || "Google authentication failed.");
+      throw err;
+    } finally {
+      setSubmitting(false);
+    }
+  };
   const handleSubmit = async (event) => {
     event.preventDefault();
     setError("");
@@ -101,6 +115,15 @@ export function AuthPage({ defaultMode = "login" }) {
         </div>
 
         {error && <div className="si-form-error">{error}</div>}
+        <GoogleSignInButton
+          mode={mode}
+          onCredential={handleGoogleCredential}
+          disabled={submitting}
+        />
+
+        <div className="si-auth-divider">
+          <span>OR CONTINUE WITH EMAIL</span>
+        </div>
 
         <form className="si-auth-form" onSubmit={handleSubmit}>
           {mode === "register" && (

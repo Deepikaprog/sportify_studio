@@ -1,6 +1,15 @@
 import { apiRequest } from "./apiClient";
 
 export const authApi = {
+  getGoogleConfig(signal) {
+    return apiRequest("/api/auth/google-config", { signal });
+  },
+  googleSignIn({ credential }) {
+    return apiRequest("/api/auth/google", {
+      method: "POST",
+      body: { credential }
+    });
+  },
   getSession(signal) {
     return apiRequest("/api/auth/me", { signal });
   },

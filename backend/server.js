@@ -1,6 +1,6 @@
 
 require("dotenv").config();
-
+const { registerGoogleAuth } = require("./googleAuth");
 const express = require("express");
 const mysql = require("mysql2/promise");
 const cors = require("cors");
@@ -204,7 +204,11 @@ app.post("/api/auth/login", loginLimiter, async (req, res) => {
     }
 
     const user = users[0];
-
+    if (!user.password_hash) {
+      return res.status(401).json({
+        message: "Invalid email or password."
+      });
+    }
     const validPassword = await bcrypt.compare(
       password,
       user.password_hash
@@ -885,7 +889,7 @@ app.patch(
     }
   }
 );
-
+registerGoogleAuth(app, db, createSession);
 const PORT = Number(process.env.PORT) || 5000;
 
 async function startServer() {
