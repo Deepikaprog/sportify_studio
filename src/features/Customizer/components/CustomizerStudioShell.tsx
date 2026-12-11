@@ -191,9 +191,17 @@ export function CustomizerStudioShell({
     design.garmentType === "singlet" ||
     design.garmentType === "dress" ||
     design.sleeveStyle === "sleeveless";
-  const isPoloGlbActive = shouldUsePoloGlbModel(design.garmentType, preferPoloGlb);
-  const canTogglePoloGlb = design.garmentType === "jersey";
+  const isPoloGlbActive = shouldUsePoloGlbModel(
+    design.garmentType,
+    preferPoloGlb,
+    design.sleeveStyle,
+    design.collarStyle
+  );
 
+  const canTogglePoloGlb =
+    design.garmentType === "polo" &&
+    design.sleeveStyle === "half" &&
+    design.collarStyle === "polo";
   const colourZones = useMemo(() => {
     if (isPoloGlbActive) {
       return [

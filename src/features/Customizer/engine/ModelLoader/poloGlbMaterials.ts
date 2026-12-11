@@ -198,13 +198,17 @@ export function resolvePoloMaterialRegion(materialName: string): PoloMaterialMap
  */
 export function shouldUsePoloGlbModel(
   garmentType: GarmentArchetype | string,
-  preferPoloGlb: boolean
+  preferPoloGlb: boolean,
+  sleeveStyle?: string,
+  collarStyle?: string
 ): boolean {
-  if (garmentType === "polo") return true;
-  if (preferPoloGlb && garmentType === "jersey") return true;
-  return false;
+  return (
+    preferPoloGlb &&
+    garmentType === "polo" &&
+    sleeveStyle === "half" &&
+    collarStyle === "polo"
+  );
 }
-
 /**
  * Normalizes raw millimeter-scale UV arrays belonging to a single material group
  * linearly into `[0..1]` without mutating the source arrays.

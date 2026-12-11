@@ -7,6 +7,7 @@ import {
 } from "../MaterialManager/MaterialManager";
 import { createSurfaceCanvasTexture } from "../UVTextureManager/UVTextureManager";
 import {
+  buildDressGeometrySet,
   buildLowerGarmentGeometrySet,
   buildPleatedSkirtGeometrySet,
   buildSwimsuitGeometrySet,
@@ -26,6 +27,7 @@ export function GarmentMeshes({ design, loadedLogoImages }: GarmentMeshesProps) 
   }, [design, loadedLogoImages, invalidate]);
   const {
     garmentType = "jersey",
+    customerCategory = "men",
     sleeveStyle = "half",
     collarStyle = "round",
     fabric = "polyester",
@@ -219,31 +221,36 @@ export function GarmentMeshes({ design, loadedLogoImages }: GarmentMeshesProps) 
     [fabricProps.roughness, texBundle]
   );
 
-  // Build sculpted anatomical BufferGeometry sets per garment archetype
+  // Build sculpted anatomical BufferGeometry sets per garment archetype & customer category
   const swimsuitSet = useMemo(
-    () => (garmentType === "swimsuit" ? buildSwimsuitGeometrySet() : null),
-    [garmentType]
+    () => (garmentType === "swimsuit" ? buildSwimsuitGeometrySet(customerCategory) : null),
+    [garmentType, customerCategory]
   );
 
   const lowerSet = useMemo(
     () =>
       garmentType === "shorts" || garmentType === "jammers" || garmentType === "trousers"
-        ? buildLowerGarmentGeometrySet(garmentType, String(sportSlug))
+        ? buildLowerGarmentGeometrySet(garmentType, String(sportSlug), customerCategory)
         : null,
-    [garmentType, sportSlug]
+    [garmentType, sportSlug, customerCategory]
   );
 
   const skirtSet = useMemo(
-    () => (garmentType === "skirt" ? buildPleatedSkirtGeometrySet() : null),
-    [garmentType]
+    () => (garmentType === "skirt" ? buildPleatedSkirtGeometrySet(customerCategory) : null),
+    [garmentType, customerCategory]
+  );
+
+  const dressSet = useMemo(
+    () => (garmentType === "dress" ? buildDressGeometrySet(customerCategory) : null),
+    [garmentType, customerCategory]
   );
 
   const upperSet = useMemo(
     () =>
-      !["swimsuit", "shorts", "jammers", "trousers", "skirt"].includes(garmentType)
-        ? buildUpperGarmentGeometrySet(garmentType, sleeveStyle, collarStyle)
+      !["swimsuit", "shorts", "jammers", "trousers", "skirt", "dress"].includes(garmentType)
+        ? buildUpperGarmentGeometrySet(garmentType, sleeveStyle, collarStyle, customerCategory)
         : null,
-    [garmentType, sleeveStyle, collarStyle]
+    [garmentType, sleeveStyle, collarStyle, customerCategory]
   );
 
   useEffect(() => {
@@ -257,11 +264,14 @@ export function GarmentMeshes({ design, loadedLogoImages }: GarmentMeshesProps) 
       if (skirtSet) {
         Object.values(skirtSet).forEach((g) => g?.dispose());
       }
+      if (dressSet) {
+        Object.values(dressSet).forEach((g) => g?.dispose());
+      }
       if (upperSet) {
         Object.values(upperSet).forEach((g) => g?.dispose());
       }
     };
-  }, [swimsuitSet, lowerSet, skirtSet, upperSet]);
+  }, [swimsuitSet, lowerSet, skirtSet, dressSet, upperSet]);
 
   // Multi-material arrays mapped to sculpted torso/body groups
   const upperTorsoMaterials = useMemo(() => {
@@ -419,6 +429,35 @@ export function GarmentMeshes({ design, loadedLogoImages }: GarmentMeshesProps) 
         </mesh>
         <mesh geometry={skirtSet.innerLiner} receiveShadow>
           <meshPhysicalMaterial color={waistbandColor} roughness={0.62} />
+        </mesh>
+      </group>
+    );
+  }
+
+  // 3B. ATHLETIC COURT DRESS (TENNIS DRESS)
+  if (garmentType === "dress" && dressSet) {
+    return (
+      <group position={[0, 0.02, 0]} name="CourtDress_Group">
+        <mesh
+          geometry={dressSet.dressShell}
+          material={swimsuitMaterials}
+          castShadow
+          receiveShadow
+        />
+        <mesh geometry={dressSet.waistBelt} castShadow>
+          <meshPhysicalMaterial color={waistbandColor} {...ribbedTrimMatProps} />
+        </mesh>
+        <mesh geometry={dressSet.neckTrim}>
+          <meshPhysicalMaterial color={collarColor} {...ribbedTrimMatProps} />
+        </mesh>
+        <mesh geometry={dressSet.armholeLeft}>
+          <meshPhysicalMaterial color={trimColor} {...ribbedTrimMatProps} />
+        </mesh>
+        <mesh geometry={dressSet.armholeRight}>
+          <meshPhysicalMaterial color={trimColor} {...ribbedTrimMatProps} />
+        </mesh>
+        <mesh geometry={dressSet.hemBand}>
+          <meshPhysicalMaterial color={trimColor} {...ribbedTrimMatProps} />
         </mesh>
       </group>
     );

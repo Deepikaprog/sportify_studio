@@ -253,9 +253,9 @@ export function getFabricTextureBundle(fabricId: FabricId | string): FabricTextu
   };
 
   const bundle: FabricTextureBundle = {
-    bumpMap: configureTex(bumpCanvas, 18, 18),
-    normalMap: configureTex(normalCanvas, 20, 20),
-    roughnessMap: configureTex(roughCanvas, 20, 20),
+    bumpMap: configureTex(bumpCanvas, 24, 24),
+    normalMap: configureTex(normalCanvas, 24, 24),
+    roughnessMap: configureTex(roughCanvas, 24, 24),
     ribNormalMap: configureTex(ribNormalCanvas, 24, 10)
   };
 
