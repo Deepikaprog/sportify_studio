@@ -1,8 +1,16 @@
 import { ThemeToggle } from "../../../components/ThemeToggle";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState
+} from "react";
 import { Link } from "react-router-dom";
 import {
   Clock,
+  Download,
   IndianRupee,
   Package,
   RefreshCw,
@@ -15,7 +23,13 @@ import { useAuth, useToast } from "../../../hooks";
 import { adminApi } from "../../../services";
 import { formatDateIN, formatINR } from "../../../utils/formatters";
 import "../styles/admin.css";
-
+import { exportOrdersCSV } from "../utils/exportOrders";
+import { AdminOrderDetails } from "../components/AdminOrderDetails";
+const AdminAnalytics = lazy(() =>
+  import("../components/AdminAnalytics").then((module) => ({
+    default: module.AdminAnalytics
+  }))
+);
 const ORDER_STATUSES = [
   "Order Placed",
   "Confirmed",
@@ -35,6 +49,11 @@ export function AdminDashboardPage() {
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
+  const [paymentFilter, setPaymentFilter] = useState("All");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const [sortBy, setSortBy] = useState("newest");
+  const [selectedOrderId, setSelectedOrderId] = useState(null);
   const [updatingId, setUpdatingId] = useState(null);
 
   const isAdmin = user?.role === "admin";
@@ -84,14 +103,74 @@ export function AdminDashboardPage() {
   };
 
   const filteredOrders = useMemo(() => {
-    return orders.filter((order) => {
-      const matchesStatus = statusFilter === "All" || order.status === statusFilter;
-      const matchesSearch = `${order.orderId} ${order.customerName} ${order.customerEmail}`
-        .toLowerCase()
-        .includes(search.toLowerCase());
-      return matchesStatus && matchesSearch;
+    const query = search.trim().toLowerCase();
+
+    const result = orders.filter((order) => {
+      const matchesStatus =
+        statusFilter === "All" ||
+        order.status === statusFilter;
+
+      const matchesPayment =
+        paymentFilter === "All" ||
+        order.paymentStatus === paymentFilter;
+
+      const matchesSearch =
+        `${order.orderId} ${order.customerName} ${order.customerEmail}`
+          .toLowerCase()
+          .includes(query);
+
+      const orderDate = new Date(order.date);
+
+      const dateKey = Number.isNaN(orderDate.getTime())
+        ? ""
+        : orderDate.toLocaleDateString("en-CA", {
+            timeZone: "Asia/Kolkata"
+          });
+
+      const matchesDate =
+        (!fromDate || (dateKey && dateKey >= fromDate)) &&
+        (!toDate || (dateKey && dateKey <= toDate));
+
+      return (
+        matchesStatus &&
+        matchesPayment &&
+        matchesSearch &&
+        matchesDate
+      );
     });
-  }, [orders, search, statusFilter]);
+
+    return result.sort((a, b) => {
+      switch (sortBy) {
+        case "oldest":
+          return new Date(a.date) - new Date(b.date);
+
+        case "highest":
+          return Number(b.total) - Number(a.total);
+
+        case "lowest":
+          return Number(a.total) - Number(b.total);
+
+        default:
+          return new Date(b.date) - new Date(a.date);
+      }
+    });
+  }, [
+    orders,
+    search,
+    statusFilter,
+    paymentFilter,
+    fromDate,
+    toDate,
+    sortBy
+  ]);
+
+  const paymentStatuses = useMemo(
+    () => [...new Set(orders.map((o) => o.paymentStatus).filter(Boolean))],
+    [orders]
+  );
+
+  const selectedOrder =
+    orders.find((o) => o.orderId === selectedOrderId) || null;
 
   if (authLoading) {
     return <div className="si-container si-orders-empty">Checking admin permissions...</div>;
@@ -169,7 +248,23 @@ export function AdminDashboardPage() {
             </div>
           </div>
         )}
-
+        {!loading && !error && (
+          <Suspense
+            fallback={
+              <div className="si-card si-admin-empty">
+                Loading analytics...
+              </div>
+            }
+          >
+            <AdminAnalytics orders={orders} />
+          </Suspense>
+        )}
+        {selectedOrder && (
+          <AdminOrderDetails
+            order={selectedOrder}
+            onClose={() => setSelectedOrderId(null)}
+          />
+        )}
         <section className="si-card si-admin-orders">
           <div className="si-admin-orders-head">
             <h2>
@@ -181,9 +276,15 @@ export function AdminDashboardPage() {
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search order ID, customer name, email..."
+                placeholder="Search orders or customers..."
+                aria-label="Search orders"
               />
-              <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                aria-label="Order status"
+              >
                 <option value="All">All Statuses</option>
                 {ORDER_STATUSES.map((st) => (
                   <option key={st} value={st}>
@@ -191,6 +292,77 @@ export function AdminDashboardPage() {
                   </option>
                 ))}
               </select>
+
+              <select
+                value={paymentFilter}
+                onChange={(e) => setPaymentFilter(e.target.value)}
+                aria-label="Payment status"
+              >
+                <option value="All">All Payments</option>
+                {paymentStatuses.map((status) => (
+                  <option key={status} value={status}>
+                    {status}
+                  </option>
+                ))}
+              </select>
+
+              <label className="si-admin-date-filter">
+                From
+                <input
+                  type="date"
+                  value={fromDate}
+                  max={toDate || undefined}
+                  onChange={(e) => setFromDate(e.target.value)}
+                />
+              </label>
+
+              <label className="si-admin-date-filter">
+                To
+                <input
+                  type="date"
+                  value={toDate}
+                  min={fromDate || undefined}
+                  onChange={(e) => setToDate(e.target.value)}
+                />
+              </label>
+                
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                aria-label="Sort orders"
+              >
+                <option value="newest">Newest First</option>
+                <option value="oldest">Oldest First</option>
+                <option value="highest">Highest Value</option>
+                <option value="lowest">Lowest Value</option>
+              </select>
+
+              <button
+                type="button"
+                className="si-btn si-btn-outline si-btn-sm"
+                onClick={() => {
+                  setSearch("");
+                  setStatusFilter("All");
+                  setPaymentFilter("All");
+                  setFromDate("");
+                  setToDate("");
+                  setSortBy("newest");
+                }}
+              >
+                Reset Filters
+              </button>
+              <button
+                type="button"
+                className="si-btn si-btn-primary si-btn-sm"
+                disabled={loading || filteredOrders.length === 0}
+                onClick={() => {
+                  exportOrdersCSV(filteredOrders);
+                  showToast("Order report exported", "success");
+                }}
+              >
+                <Download size={16} />
+                  Export CSV
+              </button>
             </div>
           </div>
 
@@ -210,7 +382,18 @@ export function AdminDashboardPage() {
               <tbody>
                 {filteredOrders.map((order) => (
                   <tr key={order.orderId}>
-                    <td className="si-mono">{order.orderId}</td>
+                    <td className="si-mono">
+                      <div>{order.orderId}</div>
+
+                      <button
+                        type="button"
+                        className="si-btn si-btn-outline si-btn-sm"
+                        style={{ marginTop: 8 }}
+                        onClick={() => setSelectedOrderId(order.orderId)}
+                      >
+                        View Details
+                      </button>
+                    </td>
                     <td>
                       <strong>{order.customerName}</strong>
                       <small>{order.customerEmail}</small>
@@ -257,16 +440,6 @@ export function AdminDashboardPage() {
               </tbody>
             </table>
           </div>
-        </section>
-
-        <section className="si-card si-admin-roadmap">
-          <h3>Backend Expansion Notes (Untouched Backend Boundary)</h3>
-          <p>
-            Current live backend endpoints cover Authentication, Customer Orders, and Admin Order
-            Status updates. Future backend additions for Product Catalog CRUD, 15-Sport Template
-            Management, Cloud Saved Designs, and Bulk Enquiry Persistence can plug directly into{" "}
-            <code>src/services/</code> without restructuring the frontend.
-          </p>
         </section>
       </div>
     </div>
