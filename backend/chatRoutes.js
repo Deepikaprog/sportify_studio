@@ -456,6 +456,15 @@ Keep answers concise and helpful.
             quickActions: []
           });
         }
+        if (
+          process.env.AI_PROVIDER !== "ollama" ||
+          process.env.NODE_ENV === "production"
+        ) {
+          return res.status(503).json({
+            message:
+              "AI chat is currently unavailable. You can still ask about your order status or search for products within a specific budget."
+          });
+        }
         const response = await fetch(
           "http://127.0.0.1:11434/api/chat",
           {

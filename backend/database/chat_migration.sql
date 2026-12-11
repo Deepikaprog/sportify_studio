@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS chat_messages (
     recommended_products JSON,
     quick_actions JSON,
     feedback ENUM('up', 'down') DEFAULT NULL,
+    feedback_reason VARCHAR(200) DEFAULT NULL,
     created_at TIMESTAMP(3) DEFAULT CURRENT_TIMESTAMP(3),
 
     INDEX idx_chat_messages (conversation_id, created_at),

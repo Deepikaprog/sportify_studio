@@ -61,7 +61,11 @@ export function ChatWindow({
   const listEndRef = useRef(null);
   const abortRef = useRef(null);
   const initializedRef = useRef(false);
-
+    useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
   useEffect(() => {
     setChatLang(siteLang);
   }, [siteLang]);
@@ -336,7 +340,9 @@ export function ChatWindow({
                   className={`dk-status-dot ${aiConfigured ? "online" : "offline"}`}
                   aria-hidden="true"
                 />
-                Your Sportify AI Assistant — Available 24/7
+                {aiConfigured
+                  ? "Your Sportify AI Assistant"
+                  : "Product Search & Order Tracking"}
               </p>
             </div>
           </div>
@@ -462,8 +468,9 @@ export function ChatWindow({
       <div className="dk-body">
         {!aiConfigured && (
           <div className="dk-config-notice">
-            AI provider key is not set on this server (`GEMINI_API_KEY`). Configure it in Settings
-            → Secrets to enable live Disek replies.
+            Live AI assistance is temporarily unavailable.
+            You can still search for products by budget
+            and check your order status.
           </div>
         )}
 

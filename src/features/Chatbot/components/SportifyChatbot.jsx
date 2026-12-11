@@ -2,13 +2,14 @@ import { Suspense, lazy, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { ChatbotLauncher } from "./ChatbotLauncher";
 import "../styles/chatbot.css";
-
+import { useAuth } from "../../../hooks";
 const LazyChatWindow = lazy(() =>
   import("./ChatWindow").then((m) => ({ default: m.ChatWindow }))
 );
 
 export function SportifyChatbot() {
   const { pathname } = useLocation();
+  const { user } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const [hasUnread, setHasUnread] = useState(false);
@@ -29,7 +30,9 @@ export function SportifyChatbot() {
   const handleClose = () => {
     setIsOpen(false);
   };
-
+  if (!user || user.role === "admin") {
+    return null;
+  }
   return (
     <>
       {hasLoadedOnce && isOpen && (
@@ -44,6 +47,7 @@ export function SportifyChatbot() {
           }
         >
           <LazyChatWindow
+            key={user.id}
             isOpen={isOpen}
             inStudio={inStudio}
             onMinimize={handleClose}
