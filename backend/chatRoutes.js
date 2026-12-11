@@ -75,9 +75,9 @@ function registerChatRoutes(app, requireAuth, catalogue, db) {
     try {
       const conversation =
         await storage.createConversation(req.user.id);
-  
+
       res.status(201).json({ conversation });
- 
+
     } catch (error) {
       res.status(500).json({
         message: "Unable to create conversation."
@@ -122,7 +122,7 @@ function registerChatRoutes(app, requireAuth, catalogue, db) {
             message: "Invalid feedback."
           });
         }
- 
+
         const [rows] = await db.execute(
           `SELECT m.id
            FROM chat_messages m
@@ -164,7 +164,7 @@ function registerChatRoutes(app, requireAuth, catalogue, db) {
 
       } catch (error) {
         console.error("Feedback error:", error.name);
- 
+
         res.status(500).json({
           message: "Unable to save feedback."
         });
@@ -191,14 +191,7 @@ function registerChatRoutes(app, requireAuth, catalogue, db) {
           });
         }
 
-        if (
-          process.env.AI_PROVIDER !== "ollama" ||
-          process.env.NODE_ENV === "production"
-        ) {
-          return res.status(503).json({
-            message: "Disek AI is currently unavailable."
-          });
-        }
+
 
         let conversation;
 
@@ -389,7 +382,7 @@ function registerChatRoutes(app, requireAuth, catalogue, db) {
         )
         .slice(0, 8)
         .map(p => p.product);
-        
+
         const languages = {
           en: "English",
           ta: "Tamil",
