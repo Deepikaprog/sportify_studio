@@ -2,9 +2,9 @@ import * as THREE from "three";
 import type { GarmentArchetype, MaterialRegionId } from "../../types/garment.types";
 
 export const POLO_GLB_PATH = "/models/t-shirt_polo_lengan_pendek.glb";
-
+export const POLO_FULL_SLEEVE_GLB_PATH = "/models/polo_full_sleeve.glb";
 export const POLO_GLB_ATTRIBUTION = {
-  title: "T-shirt Polo Lengan Pendek",
+  title: "T-shirt Polo Lengan Pendek (adapted by Sportify Studio for full sleeves)",
   author: "Ikal.Ichwan",
   authorUrl: "https://sketchfab.com/Ikal.Ichwan",
   license: "CC BY 4.0",
@@ -205,9 +205,16 @@ export function shouldUsePoloGlbModel(
   return (
     preferPoloGlb &&
     garmentType === "polo" &&
-    sleeveStyle === "half" &&
+    (sleeveStyle === "half" || sleeveStyle === "full") &&
     collarStyle === "polo"
   );
+}
+export function getPoloGlbPath(
+  sleeveStyle?: string
+): string {
+  return sleeveStyle === "full"
+    ? POLO_FULL_SLEEVE_GLB_PATH
+    : POLO_GLB_PATH;
 }
 /**
  * Normalizes raw millimeter-scale UV arrays belonging to a single material group

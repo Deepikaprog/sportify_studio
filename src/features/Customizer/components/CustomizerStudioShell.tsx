@@ -198,10 +198,12 @@ export function CustomizerStudioShell({
     design.collarStyle
   );
 
-  const canTogglePoloGlb =
-    design.garmentType === "polo" &&
-    design.sleeveStyle === "half" &&
-    design.collarStyle === "polo";
+  const canTogglePoloGlb = shouldUsePoloGlbModel(
+    design.garmentType,
+    true,
+    design.sleeveStyle,
+    design.collarStyle
+  );
   const colourZones = useMemo(() => {
     if (isPoloGlbActive) {
       return [

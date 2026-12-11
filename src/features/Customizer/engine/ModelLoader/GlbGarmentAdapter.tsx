@@ -7,7 +7,7 @@ import { getFabricProps, getFabricTextureBundle } from "../MaterialManager/Mater
 import { createSurfaceCanvasTexture } from "../UVTextureManager/UVTextureManager";
 import { GarmentMeshes } from "./GarmentMeshes";
 import {
-  POLO_GLB_PATH,
+  getPoloGlbPath,
   inspectGlbScene,
   normalizeMaterialGroupUVs,
   resolvePoloMaterialRegion,
@@ -165,13 +165,10 @@ export function GlbGarmentAdapter({
   const shouldAttemptGlb = usePoloGlb;
 
   const expectedGlbPath = useMemo(() => {
-    if (usePoloGlb) return POLO_GLB_PATH;
-    return getGarmentGlbPath(
-      design.sportSlug,
-      design.productId,
-      design.customerCategory || "men"
-    );
-  }, [usePoloGlb, design.sportSlug, design.productId, design.customerCategory]);
+    return usePoloGlb
+      ? getPoloGlbPath(design.sleeveStyle)
+      : null;
+  }, [usePoloGlb, design.sleeveStyle]);
 
   const [loadedState, setLoadedState] = useState<{
     path: string | null;
