@@ -8,8 +8,9 @@ import { orderApi } from "../../../services";
 import { formatINR } from "../../../utils/formatters";
 import { isValidEmail, isValidIndianMobile, isValidIndianPincode } from "../../../utils/validators";
 import "../styles/checkout.css";
-
+import { useTranslation } from "react-i18next";
 export function CheckoutPage() {
+  const { t } = useTranslation();
   const { user, prependOrder } = useAuth();
   const { items, subtotal, shipping, total, clearCart } = useCart();
   const { savedAddresses, addAddress } = useUserLibrary();
@@ -160,7 +161,7 @@ export function CheckoutPage() {
 
         <div className="si-page-head">
           <span className="si-kicker">Pan-India Delivery · INR Checkout</span>
-          <h1>Checkout</h1>
+          <h1>{t("checkout.title")}</h1>
         </div>
 
         <form className="si-checkout-layout" onSubmit={handleSubmit}>
@@ -189,14 +190,14 @@ export function CheckoutPage() {
             <section className="si-card si-checkout-panel">
               <h2>
                 <MapPin size={18} />
-                Delivery Details (India)
+                {t("checkout.shippingAddress")}
               </h2>
 
               {error && <div className="si-form-error">{error}</div>}
 
               <div className="si-form-row">
                 <label>
-                  Full Name *
+                  {t("checkout.fullName")} *
                   <input
                     type="text"
                     value={details.fullName}
@@ -205,7 +206,7 @@ export function CheckoutPage() {
                   />
                 </label>
                 <label>
-                  Email Address *
+                  {t("checkout.email")} *
                   <input
                     type="email"
                     value={details.email}
@@ -217,7 +218,7 @@ export function CheckoutPage() {
 
               <div className="si-form-row">
                 <label>
-                  Indian Mobile (10 digits) *
+                  {t("checkout.phone")} *
                   <input
                     type="tel"
                     maxLength={10}
@@ -230,7 +231,7 @@ export function CheckoutPage() {
                   />
                 </label>
                 <label>
-                  PIN Code (6 digits) *
+                  {t("checkout.pincode")} *
                   <input
                     type="text"
                     inputMode="numeric"
@@ -246,7 +247,7 @@ export function CheckoutPage() {
               </div>
 
               <label>
-                Street Address / House / Academy *
+                {t("checkout.pincode")} *
                 <textarea
                   rows={3}
                   placeholder="House/Flat No., Street, Landmark"
@@ -258,7 +259,7 @@ export function CheckoutPage() {
 
               <div className="si-form-row">
                 <label>
-                  City / Town *
+                  {t("checkout.city")} *
                   <input
                     type="text"
                     placeholder="Bengaluru"
@@ -268,7 +269,7 @@ export function CheckoutPage() {
                   />
                 </label>
                 <label>
-                  State / Union Territory *
+                  {t("checkout.state")} *
                   <select
                     value={details.state}
                     onChange={(e) => setDetails({ ...details, state: e.target.value })}
@@ -296,7 +297,7 @@ export function CheckoutPage() {
             <section className="si-card si-checkout-panel">
               <h2>
                 <CreditCard size={18} />
-                Payment Option
+                {t("checkout.paymentMethod")}
               </h2>
 
               <label className={`si-pay-card ${payment === "cod" ? "active" : ""}`}>
@@ -330,7 +331,7 @@ export function CheckoutPage() {
           </div>
 
           <aside className="si-card si-cart-summary">
-            <h2>Order Summary</h2>
+            <h2>	{t("checkout.orderSummary")}</h2>
             <div className="si-checkout-mini-list">
               {items.map((item) => (
                 <div key={item.cartId} className="si-checkout-mini-item">
@@ -367,7 +368,7 @@ export function CheckoutPage() {
               disabled={submitting}
             >
               <ShieldCheck size={17} />
-              {submitting ? "Placing Order..." : "Confirm & Place Order"}
+              {submitting ? t("common.submitting") : t("checkout.placeOrder")}
             </button>
           </aside>
         </form>

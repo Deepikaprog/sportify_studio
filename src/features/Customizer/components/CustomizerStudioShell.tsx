@@ -48,16 +48,16 @@ import { formatINR } from "../../../utils/formatters";
 import { getSizeChartForGarment } from "../../../constants/sizeCharts";
 import type { MaterialRegionId } from "../types/garment.types";
 import "../styles/customizer.css";
-
+import { useTranslation } from "react-i18next";
 const TABS = [
-  { id: "ai", label: "AI Design", icon: Sparkles },
-  { id: "garment", label: "Garment", icon: Shirt },
-  { id: "colours", label: "Colours", icon: Palette },
-  { id: "patterns", label: "Patterns", icon: Grid },
-  { id: "text", label: "Text", icon: Type },
-  { id: "logos", label: "Logos", icon: ImageIcon },
-  { id: "fabric", label: "Fabric", icon: Sliders },
-  { id: "team", label: "Team Roster", icon: Users }
+  { id: "ai", label: "AI Design", labelKey: "customizer.aiDesign", icon: Sparkles },
+  { id: "garment", label: "Garment", labelKey: "common.details", icon: Shirt },
+  { id: "colours", label: "Colours", labelKey: "customizer.colours", icon: Palette },
+  { id: "patterns", label: "Patterns", labelKey: "customizer.pattern", icon: Grid },
+  { id: "text", label: "Text", labelKey: "customizer.teamText", icon: Type },
+  { id: "logos", label: "Logos", labelKey: "customizer.logos", icon: ImageIcon },
+  { id: "fabric", label: "Fabric", labelKey: "customizer.fabric", icon: Sliders },
+  { id: "team", label: "Team Roster", labelKey: "customizer.roster", icon: Users }
 ];
 
 interface CustomizerStudioShellProps {
@@ -71,6 +71,7 @@ export function CustomizerStudioShell({
   initialProduct,
   initialSavedDesign
 }: CustomizerStudioShellProps) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { addItem } = useCart();
   const { showToast } = useToast();
@@ -415,7 +416,7 @@ export function CustomizerStudioShell({
                     onClick={() => setActiveTab(tab.id)}
                   >
                     <Icon size={16} />
-                    <span>{tab.label}</span>
+                    <span>{t(tab.labelKey, { defaultValue: tab.label })}</span>
                   </button>
                 );
               })}

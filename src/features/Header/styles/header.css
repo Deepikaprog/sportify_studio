@@ -292,3 +292,34 @@
     display: none;
   }
 }
+/* Language Selector */
+
+.si-lang-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+}
+
+.si-lang-icon {
+  flex-shrink: 0;
+  color: var(--ink-secondary);
+}
+
+.si-lang-select {
+  border: none;
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-family: var(--font-body);
+  font-size: 12px;
+  cursor: pointer;
+  max-width: 180px;
+}
+
+.si-lang-wrap.is-compact .si-lang-select {
+  max-width: 75px;
+}

@@ -17,16 +17,17 @@ import { GarmentIllustration2D } from "../../Customizer";
 import { useAuth, useToast, useUserLibrary } from "../../../hooks";
 import { formatDateIN, formatINR } from "../../../utils/formatters";
 import "../styles/dashboard.css";
-
+import { useTranslation } from "react-i18next";
 const TABS = [
-  { id: "profile", label: "Profile", icon: User },
-  { id: "orders", label: "My Orders", icon: Package },
-  { id: "designs", label: "Saved 3D Designs", icon: Palette },
-  { id: "addresses", label: "Saved Addresses", icon: MapPin },
-  { id: "enquiries", label: "Bulk Enquiries", icon: Users }
+  { id: "profile", labelKey: "dashboard.profile", icon: User },
+  { id: "orders", labelKey: "dashboard.myOrders", icon: Package },
+  { id: "designs", labelKey: "dashboard.savedDesigns", icon: Palette },
+  { id: "addresses", labelKey: "dashboard.savedAddresses", icon: MapPin },
+  { id: "enquiries", labelKey: "dashboard.bulkEnquiries", icon: Users }
 ];
 
 export function CustomerDashboardPage() {
+  const { t } = useTranslation();
   const { user, orders, logout } = useAuth();
   const {
     savedDesigns,
@@ -95,7 +96,7 @@ export function CustomerDashboardPage() {
                   onClick={() => setActiveTab(tab.id)}
                 >
                   <Icon size={16} />
-                  <span>{tab.label}</span>
+                  <span>{t(tab.labelKey)}</span>
                 </button>
               );
             })}
@@ -104,7 +105,7 @@ export function CustomerDashboardPage() {
           <section className="si-dash-panel">
             {activeTab === "profile" && (
               <div className="si-card si-dash-card">
-                <h2>Account Summary</h2>
+                <h2>{t("dashboard.accountSummary")}</h2>
                 <div className="si-dash-kpis tabular-nums">
                   <div>
                     <strong>{orders.length}</strong>
