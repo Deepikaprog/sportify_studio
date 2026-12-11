@@ -1,10 +1,17 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { ArrowRight, Box, Heart, Search, SlidersHorizontal, X } from "lucide-react";
 import { Breadcrumbs } from "../../Navigation";
 import { ALL_CATALOG_PRODUCTS, ALL_SPORTS } from "../../Sports";
 import { GarmentIllustration2D } from "../../Customizer";
+import {
+  CATEGORY_LIST,
+  CUSTOMER_CATEGORIES,
+  getSizesForProductAndCategory,
+  isGarmentPrimaryForCategory,
+  normalizeCustomerCategory
+} from "../../../constants/customerCategories";
 import { useUserLibrary } from "../../../hooks";
 import { formatINR } from "../../../utils/formatters";
 import "../styles/products.css";
@@ -16,9 +23,15 @@ export function ProductsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialQ = searchParams.get("q") || "";
   const initialSport = searchParams.get("sport") || "All";
+  const rawCat = searchParams.get("category");
+  const initialCat =
+    rawCat && ["men", "women", "kids"].includes(rawCat.toLowerCase())
+      ? normalizeCustomerCategory(rawCat)
+      : "all";
 
   const [search, setSearch] = useState(initialQ);
   const [selectedSport, setSelectedSport] = useState(initialSport);
+  const [selectedCategory, setSelectedCategory] = useState(initialCat);
   const [garmentType, setGarmentType] = useState("All");
   const [sizeFilter, setSizeFilter] = useState("All");
   const [maxPrice, setMaxPrice] = useState(2000);
@@ -27,19 +40,63 @@ export function ProductsPage() {
 
   const { wishlist, toggleWishlist } = useUserLibrary();
 
+  useEffect(() => {
+    const paramCat = searchParams.get("category");
+    const clean =
+      paramCat && ["men", "women", "kids"].includes(paramCat.toLowerCase())
+        ? normalizeCustomerCategory(paramCat)
+        : "all";
+    setSelectedCategory(clean);
+  }, [searchParams]);
+
   const garmentTypes = useMemo(() => {
     const types = Array.from(new Set(ALL_CATALOG_PRODUCTS.map((p) => p.garmentType)));
     return ["All", ...types];
   }, []);
 
-  const allSizes = ["All", "XS", "S", "M", "L", "XL", "XXL", "3XL"];
+  const availableSizes = useMemo(() => {
+    if (selectedCategory === "kids") {
+      return ["All", ...CUSTOMER_CATEGORIES.kids.sizes];
+    }
+    if (selectedCategory === "women") {
+      return ["All", ...CUSTOMER_CATEGORIES.women.sizes];
+    }
+    return ["All", "XS", "S", "M", "L", "XL", "XXL", "3XL"];
+  }, [selectedCategory]);
+
+  useEffect(() => {
+    if (sizeFilter !== "All" && !availableSizes.includes(sizeFilter)) {
+      setSizeFilter("All");
+    }
+  }, [availableSizes, sizeFilter]);
+
+  const handleCategorySelect = (catId) => {
+    setSelectedCategory(catId);
+    setVisibleCount(PAGE_SIZE);
+    const next = new URLSearchParams(searchParams);
+    if (catId === "all") {
+      next.delete("category");
+    } else {
+      next.set("category", catId);
+    }
+    setSearchParams(next, { replace: true });
+  };
 
   const filtered = useMemo(() => {
     return ALL_CATALOG_PRODUCTS.filter((p) =>
       selectedSport === "All" ? true : p.sportSlug === selectedSport
     )
+      .filter((p) =>
+        selectedCategory === "all"
+          ? true
+          : isGarmentPrimaryForCategory(p.garmentType, selectedCategory)
+      )
       .filter((p) => (garmentType === "All" ? true : p.garmentType === garmentType))
-      .filter((p) => (sizeFilter === "All" ? true : p.sizes.includes(sizeFilter)))
+      .filter((p) => {
+        if (sizeFilter === "All") return true;
+        const cat = selectedCategory === "all" ? "men" : selectedCategory;
+        return getSizesForProductAndCategory(p, cat).includes(sizeFilter);
+      })
       .filter((p) => p.price <= maxPrice)
       .filter((p) => {
         if (!search.trim()) return true;
@@ -53,13 +110,14 @@ export function ProductsPage() {
         if (sort === "name") return a.name.localeCompare(b.name);
         return 0;
       });
-  }, [selectedSport, garmentType, sizeFilter, maxPrice, search, sort]);
+  }, [selectedSport, selectedCategory, garmentType, sizeFilter, maxPrice, search, sort]);
 
   const visibleProducts = filtered.slice(0, visibleCount);
 
   const resetFilters = () => {
     setSearch("");
     setSelectedSport("All");
+    setSelectedCategory("all");
     setGarmentType("All");
     setSizeFilter("All");
     setMaxPrice(2000);
@@ -67,6 +125,9 @@ export function ProductsPage() {
     setVisibleCount(PAGE_SIZE);
     setSearchParams({});
   };
+
+  const linkCategory = selectedCategory === "all" ? "" : `?category=${selectedCategory}`;
+  const cardVisualCategory = selectedCategory === "all" ? "men" : selectedCategory;
 
   return (
     <div className="si-products-page">
@@ -84,14 +145,40 @@ export function ProductsPage() {
               })}
             </p>
           </div>
-          <div className="si-products-sort">
-            <SlidersHorizontal size={15} />
-            <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort products">
-              <option value="featured">{t("products.sortFeatured")}</option>
-              <option value="low">{t("products.sortLow")}</option>
-              <option value="high">{t("products.sortHigh")}</option>
-              <option value="name">{t("products.sortName")}</option>
-            </select>
+          <div className="si-products-head-actions">
+            <div className="si-cat-filter-pills" role="tablist" aria-label="Customer Category">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={selectedCategory === "all"}
+                className={`si-cat-tab ${selectedCategory === "all" ? "active" : ""}`}
+                onClick={() => handleCategorySelect("all")}
+              >
+                {t("categories.allLabel", { defaultValue: "All Categories" })}
+              </button>
+              {CATEGORY_LIST.map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selectedCategory === cat.id}
+                  className={`si-cat-tab ${selectedCategory === cat.id ? "active" : ""}`}
+                  onClick={() => handleCategorySelect(cat.id)}
+                >
+                  {t(`categories.${cat.id}.shortLabel`, { defaultValue: cat.label })}
+                </button>
+              ))}
+            </div>
+
+            <div className="si-products-sort">
+              <SlidersHorizontal size={15} />
+              <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort products">
+                <option value="featured">{t("products.sortFeatured")}</option>
+                <option value="low">{t("products.sortLow")}</option>
+                <option value="high">{t("products.sortHigh")}</option>
+                <option value="name">{t("products.sortName")}</option>
+              </select>
+            </div>
           </div>
         </div>
 
@@ -119,6 +206,24 @@ export function ProductsPage() {
                   placeholder={t("products.searchPlaceholder")}
                 />
               </div>
+            </div>
+
+            <div className="si-filter-group">
+              <label htmlFor="catalog-category">
+                {t("categories.filterLabel", { defaultValue: "Customer Category" })}
+              </label>
+              <select
+                id="catalog-category"
+                value={selectedCategory}
+                onChange={(e) => handleCategorySelect(e.target.value)}
+              >
+                <option value="all">{t("categories.allLabel", { defaultValue: "All Categories" })}</option>
+                {CATEGORY_LIST.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {t(`categories.${cat.id}.shortLabel`, { defaultValue: cat.label })}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div className="si-filter-group">
@@ -163,7 +268,7 @@ export function ProductsPage() {
             <div className="si-filter-group">
               <label>{t("products.sizeLabel")}</label>
               <div className="si-size-filter-grid">
-                {allSizes.map((sz) => (
+                {availableSizes.map((sz) => (
                   <button
                     key={sz}
                     type="button"
@@ -209,6 +314,12 @@ export function ProductsPage() {
                 <div className="si-catalog-grid">
                   {visibleProducts.map((product) => {
                     const isWished = wishlist.includes(product.id);
+                    const effectiveCat =
+                      selectedCategory === "all" &&
+                      ["skirt", "dress", "swimsuit"].includes(product.garmentType)
+                        ? "women"
+                        : cardVisualCategory;
+
                     return (
                       <article key={product.id} className="sport-product-card si-card">
                         <div className="sport-product-media">
@@ -222,6 +333,7 @@ export function ProductsPage() {
                           </button>
                           <GarmentIllustration2D
                             garmentType={product.garmentType}
+                            customerCategory={effectiveCat}
                             colour={product.colour}
                             secondary={product.secondary || "#FFFFFF"}
                             accent="#FF671F"
@@ -240,20 +352,20 @@ export function ProductsPage() {
                             <span>{product.garmentLabel}</span>
                           </div>
                           <h3>
-                            <Link to={`/products/${product.id}`}>{product.name}</Link>
+                            <Link to={`/products/${product.id}${linkCategory}`}>{product.name}</Link>
                           </h3>
                           <p className="sport-product-desc">{product.description}</p>
                           <div className="sport-product-foot">
                             <strong className="tabular-nums">{formatINR(product.price)}</strong>
                             <div className="sport-card-actions">
                               <Link
-                                to={`/products/${product.id}`}
+                                to={`/products/${product.id}${linkCategory}`}
                                 className="si-btn si-btn-outline si-btn-sm"
                               >
                                 {t("common.details")}
                               </Link>
                               <Link
-                                to={`/customize/${product.sportSlug}/${product.id}`}
+                                to={`/customize/${product.sportSlug}/${product.id}${linkCategory}`}
                                 className="si-btn si-btn-primary si-btn-sm"
                               >
                                 <Box size={13} />

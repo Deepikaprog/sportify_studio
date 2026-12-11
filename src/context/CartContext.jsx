@@ -32,7 +32,8 @@ function ScopedCartProvider({ children, accountId }) {
       cartId: item.cartId || crypto.randomUUID(),
       quantity: Math.max(1, Math.min(100, Number(item.quantity) || 1))
     };
-    newItem.totalPrice = newItem.unitPrice * newItem.quantity;
+    newItem.totalPrice =
+  Math.round(newItem.unitPrice * newItem.quantity * 100) / 100;
 
     setItems((prev) => [newItem, ...prev]);
     return newItem;
@@ -43,17 +44,36 @@ function ScopedCartProvider({ children, accountId }) {
   }, []);
 
   const updateQuantity = useCallback((cartId, quantity) => {
-    const safeQty = Math.max(1, Math.min(100, Number(quantity) || 1));
+    const safeQty = Math.max(
+      1,
+      Math.min(100, Math.trunc(Number(quantity) || 1))
+    );
+
     setItems((prev) =>
-      prev.map((item) =>
-        item.cartId === cartId
-          ? {
-              ...item,
-              quantity: safeQty,
-              totalPrice: item.unitPrice * safeQty
-            }
-          : item
-      )
+      prev.map((item) => {
+        if (item.cartId !== cartId) return item;
+
+        const roster =
+          item.designSnapshot?.teamRoster ??
+          item.teamRoster ??
+          [];
+
+        if (roster.length > 0) return item;
+
+        return {
+          ...item,
+          quantity: safeQty,
+          totalPrice: item.unitPrice * safeQty,
+          ...(item.designSnapshot
+            ? {
+                designSnapshot: {
+                  ...item.designSnapshot,
+                  quantity: safeQty
+                }
+              }
+            : {})
+        };
+      })
     );
   }, []);
 
@@ -63,7 +83,13 @@ function ScopedCartProvider({ children, accountId }) {
 
   const totals = useMemo(() => {
     const count = items.reduce((sum, item) => sum + item.quantity, 0);
-    const subtotal = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
+    const subtotal = Math.round(
+      items.reduce(
+        (sum, item) =>
+          sum + Math.round(item.unitPrice * item.quantity * 100) / 100,
+        0
+      ) * 100
+    ) / 100;
     const shipping = calculateShipping(subtotal);
     const total = subtotal + shipping;
     return { count, subtotal, shipping, total };

@@ -43,10 +43,20 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  gap: 14px;
+  padding: 18px;
   border-radius: var(--radius-lg);
   background: rgba(255, 255, 255, 0.1);
   border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.sport-hero-photo {
+  width: 140px;
+  height: 200px;
+  object-fit: cover;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  flex-shrink: 0;
 }
 
 .sport-section {
@@ -180,12 +190,13 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  transition: transform var(--transition-fast), box-shadow var(--transition-fast);
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast), border-color var(--transition-fast);
 }
 
 .sport-product-card:hover {
-  transform: translateY(-2px);
+  transform: translateY(-3px);
   box-shadow: var(--shadow-lift);
+  border-color: var(--tricolour-saffron);
 }
 
 .sport-product-media {
@@ -289,7 +300,7 @@
 }
 
 .all-sports-filter .sport-tab-btn.active {
-  background: #FFFFFF;
+  background: var(--bg-surface);
   color: var(--ink-primary);
 }
 

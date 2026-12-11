@@ -6,7 +6,19 @@ import type {
   PanelColourMap,
   TeamRosterEntry
 } from "../types/customization.types";
-import type { LogoLayer, MaterialRegionId, TextConfig } from "../types/garment.types";
+import type {
+  CustomerCategoryId,
+  LogoLayer,
+  MaterialRegionId,
+  TextConfig
+} from "../types/garment.types";
+import {
+  CUSTOMER_CATEGORIES,
+  getFitsForProductAndCategory,
+  getSizesForProductAndCategory,
+  mapCompatibleSize,
+  normalizeCustomerCategory
+} from "../../../constants/customerCategories.js";
 
 const MAX_HISTORY = 40;
 
@@ -28,6 +40,9 @@ export function normalizeDesignColours(colours: Partial<PanelColourMap> = {}, fa
     rightSleeve: colours.rightSleeve || sleeveDefault,
     collar: colours.collar || secondary,
     cuffs: colours.cuffs || trimDefault,
+    placket: colours.placket || colours.collar || secondary,
+    buttons: colours.buttons || trimDefault,
+    pocket: colours.pocket || body,
     sidePanels: colours.sidePanels || secondary,
     shoulders: colours.shoulders || secondary,
     waistband: colours.waistband || secondary,
@@ -101,18 +116,62 @@ export function reorderLogoLayer(
   return copy;
 }
 
-export function calculateDesignPricing(design: CustomizationDesign): DesignPricingBreakdown {
+export function findDuplicateRosterNumber(
+  roster: TeamRosterEntry[],
+  jerseyNumber: string,
+  excludeId?: string
+): TeamRosterEntry | null {
+  const clean = String(jerseyNumber || "").trim();
+  if (!clean) return null;
+  return (
+    roster.find(
+      (entry) =>
+        entry.id !== excludeId && String(entry.number || "").trim() === clean
+    ) || null
+  );
+}
+
+export function calculateDesignPricing(
+  design: CustomizationDesign
+): DesignPricingBreakdown {
   const basePrice = Number(design.basePrice) || 0;
+
   const supportsNumberPrint =
-    !["skirt"].includes(design.garmentType) && String(design.sportSlug) !== "chess";
-  const nameCharge = (design.text?.playerName || "").trim() ? 100 : 0;
-  const numberCharge =
-    supportsNumberPrint && String(design.text?.playerNumber || "").trim() ? 50 : 0;
-  const logoCharge = 0; // Included in Sportify India custom studio
-  const unitPrice = basePrice + nameCharge + numberCharge + logoCharge;
-  const rosterCount = Array.isArray(design.teamRoster) ? design.teamRoster.length : 0;
-  const effectiveQuantity =
-    rosterCount > 0 ? rosterCount : Math.max(1, Number(design.quantity) || 1);
+    design.garmentType !== "skirt" &&
+    String(design.sportSlug) !== "chess";
+
+  const roster = Array.isArray(design.teamRoster)
+    ? design.teamRoster
+    : [];
+
+  const effectiveQuantity = roster.length > 0
+    ? roster.length
+    : Math.max(1, Math.min(100,
+        Math.trunc(Number(design.quantity) || 1)
+      ));
+
+  const nameCharge = roster.length > 0
+    ? roster.reduce(
+        (sum, player) =>
+          sum + (String(player.name || "").trim() ? 100 : 0),
+        0
+      ) / effectiveQuantity
+    : (design.text?.playerName || "").trim() ? 100 : 0;
+
+  const numberCharge = !supportsNumberPrint
+    ? 0
+    : roster.length > 0
+      ? roster.reduce(
+          (sum, player) =>
+            sum + (String(player.number || "").trim() ? 50 : 0),
+          0
+        ) / effectiveQuantity
+      : String(design.text?.playerNumber || "").trim() ? 50 : 0;
+
+  const logoCharge = 0;
+
+  const unitPrice =
+    basePrice + nameCharge + numberCharge + logoCharge;
 
   return {
     basePrice,
@@ -121,18 +180,20 @@ export function calculateDesignPricing(design: CustomizationDesign): DesignPrici
     logoCharge,
     unitPrice,
     effectiveQuantity,
-    estimatedTotal: unitPrice * effectiveQuantity
+    estimatedTotal: Math.round(
+      unitPrice * effectiveQuantity * 100
+    ) / 100
   };
 }
-
 export function buildDesignExportSpec(design: CustomizationDesign): DesignExportSpec {
   return {
-    schemaVersion: "2.0.0",
+    schemaVersion: "2.1.0",
     exportedAt: new Date().toISOString(),
     sportSlug: String(design.sportSlug),
     sportName: design.sportName,
     productId: design.productId,
     garmentType: design.garmentType,
+    customerCategory: design.customerCategory || "men",
     sleeveStyle: design.sleeveStyle,
     collarStyle: design.collarStyle,
     fabric: design.fabric,
@@ -148,10 +209,71 @@ export function buildDesignExportSpec(design: CustomizationDesign): DesignExport
   };
 }
 
-export function createInitialDesign(sportConfig: any, product?: any, template?: any): CustomizationDesign {
+export function switchDesignCategory(
+  curr: CustomizationDesign,
+  targetCategory: CustomerCategoryId | string,
+  product?: any
+): { design: CustomizationDesign; sizeAdjusted: boolean; previousSize: string; nextSize: string } {
+  const nextCategory = normalizeCustomerCategory(targetCategory) as CustomerCategoryId;
+  const availableSizes = getSizesForProductAndCategory(product || curr, nextCategory);
+  const previousSize = curr.size || "M";
+  const nextSize = mapCompatibleSize(previousSize, availableSizes, nextCategory);
+  const availableFits = getFitsForProductAndCategory(product || curr, nextCategory);
+  const categoryPrimaryFits = CUSTOMER_CATEGORIES[nextCategory].fits;
+  const nextFit = categoryPrimaryFits.includes(curr.fit)
+    ? curr.fit
+    : categoryPrimaryFits[0] || availableFits[0] || curr.fit;
+
+  const updatedRoster = (curr.teamRoster || []).map((entry) => ({
+    ...entry,
+    size: availableSizes.includes(entry.size)
+      ? entry.size
+      : mapCompatibleSize(entry.size, availableSizes, nextCategory)
+  }));
+
+  return {
+    design: {
+      ...curr,
+      customerCategory: nextCategory,
+      size: nextSize,
+      fit: nextFit,
+      teamRoster: updatedRoster
+    },
+    sizeAdjusted: nextSize !== previousSize,
+    previousSize,
+    nextSize
+  };
+}
+
+export function createInitialDesign(
+  sportConfig: any,
+  product?: any,
+  template?: any,
+  initialCategory?: string,
+  initialSize?: string
+): CustomizationDesign {
   const baseGarment = product || sportConfig.products[0];
   const tpl = template || sportConfig.templates[0];
   const defaults = sportConfig.modelConfig.defaultColours || {};
+  const defaultCatFromGarment =
+    baseGarment.garmentType === "skirt" ||
+    baseGarment.garmentType === "dress" ||
+    baseGarment.garmentType === "swimsuit"
+      ? "women"
+      : "men";
+  const customerCategory = normalizeCustomerCategory(
+    initialCategory || defaultCatFromGarment
+  ) as CustomerCategoryId;
+  const categorySizes = getSizesForProductAndCategory(baseGarment, customerCategory);
+  const preferredSize =
+    initialSize && categorySizes.includes(initialSize)
+      ? initialSize
+      : mapCompatibleSize(
+          baseGarment.sizes?.includes("M") ? "M" : baseGarment.sizes?.[0] || "M",
+          categorySizes,
+          customerCategory
+        );
+  const categoryFits = getFitsForProductAndCategory(baseGarment, customerCategory);
 
   const mergedColours = normalizeDesignColours(
     {
@@ -185,11 +307,12 @@ export function createInitialDesign(sportConfig: any, product?: any, template?: 
     productName: baseGarment.name,
     basePrice: baseGarment.price,
     garmentType: baseGarment.garmentType || sportConfig.modelConfig.defaultGarmentType,
-    fit: baseGarment.fits?.[0] || "Athletic Fit",
+    customerCategory,
+    fit: categoryFits[0] || baseGarment.fits?.[0] || "Athletic Fit",
     sleeveStyle: baseGarment.sleeveOptions?.[0] || sportConfig.modelConfig.defaultSleeveStyle || "half",
     collarStyle: baseGarment.collarOptions?.[0] || sportConfig.modelConfig.defaultCollarStyle || "round",
     fabric: baseGarment.defaultFabric || sportConfig.modelConfig.defaultFabric || "polyester",
-    size: baseGarment.sizes?.includes("M") ? "M" : baseGarment.sizes?.[0] || "M",
+    size: preferredSize,
     quantity: 1,
     colours: mergedColours,
     patternId: tpl?.patternId || baseGarment.pattern || "diagonal",
@@ -219,6 +342,9 @@ interface CustomizerStoreState {
   lightingPreset: "studio" | "stadium" | "daylight";
   autoRotate: boolean;
   validationDrawerOpen: boolean;
+  preferPoloGlb: boolean;
+  glbDiagnosticMode: boolean;
+  inspectedMaterialName: string | null;
 
   initDesign: (initial: CustomizationDesign) => void;
   updateDesign: (
@@ -226,6 +352,10 @@ interface CustomizerStoreState {
       | Partial<CustomizationDesign>
       | ((curr: CustomizationDesign) => CustomizationDesign)
   ) => void;
+  setCustomerCategory: (
+    category: CustomerCategoryId | string,
+    product?: any
+  ) => { sizeAdjusted: boolean; previousSize: string; nextSize: string } | null;
   setColourZone: (zone: MaterialRegionId | "sleeves", hex: string) => void;
   updateText: (patch: Partial<TextConfig>) => void;
   addLogo: (logo: LogoLayer) => void;
@@ -234,6 +364,9 @@ interface CustomizerStoreState {
   duplicateLogo: (id: string) => void;
   moveLogoLayer: (id: string, direction: "up" | "down") => void;
   addRosterPlayer: (entry: TeamRosterEntry) => void;
+  updateRosterPlayer: (id: string, patch: Partial<TeamRosterEntry>) => void;
+  duplicateRosterPlayer: (id: string) => void;
+  toggleCaptainRosterPlayer: (id: string) => void;
   removeRosterPlayer: (id: string) => void;
   undo: () => void;
   redo: () => void;
@@ -245,6 +378,9 @@ interface CustomizerStoreState {
   setLightingPreset: (preset: "studio" | "stadium" | "daylight") => void;
   toggleAutoRotate: () => void;
   setValidationDrawerOpen: (open: boolean) => void;
+  setPreferPoloGlb: (prefer: boolean) => void;
+  setGlbDiagnosticMode: (enabled: boolean) => void;
+  setInspectedMaterialName: (name: string | null) => void;
 }
 
 export const useCustomizerStore = create<CustomizerStoreState>((set, get) => ({
@@ -260,6 +396,9 @@ export const useCustomizerStore = create<CustomizerStoreState>((set, get) => ({
   lightingPreset: "studio",
   autoRotate: false,
   validationDrawerOpen: false,
+  preferPoloGlb: true,
+  glbDiagnosticMode: false,
+  inspectedMaterialName: null,
 
   initDesign: (initial) => {
     const normalized: CustomizationDesign = {
@@ -292,6 +431,18 @@ export const useCustomizerStore = create<CustomizerStoreState>((set, get) => ({
       history: merged,
       historyIndex: merged.length - 1
     });
+  },
+
+  setCustomerCategory: (category, product) => {
+    const { design, updateDesign } = get();
+    if (!design) return null;
+    const result = switchDesignCategory(design, category, product);
+    updateDesign(() => result.design);
+    return {
+      sizeAdjusted: result.sizeAdjusted,
+      previousSize: result.previousSize,
+      nextSize: result.nextSize
+    };
   },
 
   setColourZone: (zone, hex) => {
@@ -372,6 +523,58 @@ export const useCustomizerStore = create<CustomizerStoreState>((set, get) => ({
     }));
   },
 
+  updateRosterPlayer: (id, patch) => {
+    get().updateDesign((curr) => ({
+      ...curr,
+      teamRoster: (curr.teamRoster || []).map((r) =>
+        r.id === id ? { ...r, ...patch } : r
+      )
+    }));
+  },
+
+  duplicateRosterPlayer: (id) => {
+    get().updateDesign((curr) => {
+      const list = curr.teamRoster || [];
+      const src = list.find((r) => r.id === id);
+      if (!src) return curr;
+      const usedNums = new Set(
+        list.map((r) => String(r.number || "").trim()).filter(Boolean)
+      );
+      let nextNum = "";
+      const parsed = parseInt(String(src.number || ""), 10);
+      if (!Number.isNaN(parsed)) {
+        let candidate = parsed + 1;
+        while (usedNums.has(String(candidate)) && candidate < 999) {
+          candidate += 1;
+        }
+        nextNum = String(candidate);
+      }
+      const copy: TeamRosterEntry = {
+        ...src,
+        id:
+          typeof crypto !== "undefined" && crypto.randomUUID
+            ? crypto.randomUUID()
+            : `player-${Date.now()}`,
+        name: src.name ? `${src.name} (2)` : "PLAYER",
+        number: nextNum,
+        isCaptain: false
+      };
+      return {
+        ...curr,
+        teamRoster: [...list, copy]
+      };
+    });
+  },
+
+  toggleCaptainRosterPlayer: (id) => {
+    get().updateDesign((curr) => ({
+      ...curr,
+      teamRoster: (curr.teamRoster || []).map((r) =>
+        r.id === id ? { ...r, isCaptain: !r.isCaptain } : r
+      )
+    }));
+  },
+
   removeRosterPlayer: (id) => {
     get().updateDesign((curr) => ({
       ...curr,
@@ -419,5 +622,12 @@ export const useCustomizerStore = create<CustomizerStoreState>((set, get) => ({
   setViewMode: (viewMode) => set({ viewMode }),
   setLightingPreset: (lightingPreset) => set({ lightingPreset }),
   toggleAutoRotate: () => set((s) => ({ autoRotate: !s.autoRotate })),
-  setValidationDrawerOpen: (validationDrawerOpen) => set({ validationDrawerOpen })
+  setValidationDrawerOpen: (validationDrawerOpen) => set({ validationDrawerOpen }),
+  setPreferPoloGlb: (preferPoloGlb) => set({ preferPoloGlb }),
+  setGlbDiagnosticMode: (glbDiagnosticMode) =>
+    set((s) => ({
+      glbDiagnosticMode,
+      inspectedMaterialName: glbDiagnosticMode ? s.inspectedMaterialName : null
+    })),
+  setInspectedMaterialName: (inspectedMaterialName) => set({ inspectedMaterialName })
 }));

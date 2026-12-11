@@ -12,6 +12,11 @@ const crypto = require("crypto");
 const { rateLimit } = require("express-rate-limit");
 const products = require("./products");
 const catalogue = require("./catalogue.json");
+const {
+  getAllowedSizes,
+  getAllowedFits,
+  VALID_CATEGORIES
+} = require("./customerCategories");
 const app = express();
 const path = require("path");
 app.use(cors({
@@ -494,7 +499,25 @@ app.post("/api/orders", requireAuth, async (req, res) => {
         });
       }
 
-      const allowedSizes = modern ? product.sizes : ["S", "M", "L", "XL", "XXL"];
+      const customerCategory =
+        item.designSnapshot?.customerCategory ??
+        item.customerCategory ??
+        (["skirt", "dress"].includes(product.garmentType)
+          ? "women"
+          : "men");
+
+      if (
+        modern &&
+        !VALID_CATEGORIES.includes(customerCategory)
+      ) {
+        return res.status(400).json({
+          message: "Invalid customer category."
+        });
+      }
+
+      const allowedSizes = modern
+        ? getAllowedSizes(product, customerCategory)
+        : ["S", "M", "L", "XL", "XXL"];
 
       const allowedPatterns = modern ? ["solid", "stripes", "horizontal", "diagonal", "gradient", "geometric", "abstract", "dotted", "camo", "wave", "grid", "speedlines", "chessboard", "target", "lightning", "tricolour"] : ["solid", "diagonal", "stripes"];
 
@@ -520,13 +543,33 @@ app.post("/api/orders", requireAuth, async (req, res) => {
           message: "Invalid jersey name or number."
         });
       }
-
-      const unitPrice =
+      let unitPrice =
         product.price +
         (name ? 100 : 0) +
         (number && (!modern || (product.garmentType !== "skirt" && product.sportSlug !== "chess")) ? 50 : 0);
 
       const design = item.designSnapshot;
+      const allowedFits = modern
+        ? getAllowedFits(product, customerCategory)
+        : [];
+
+      const fit =
+        design?.fit ??
+        item.fit ??
+        allowedFits[0];
+
+      if (modern && (
+        !allowedFits.includes(fit) ||
+        (item.fit !== undefined && item.fit !== fit) ||
+        (
+          item.customerCategory !== undefined &&
+          item.customerCategory !== customerCategory
+        )
+      )) {
+        return res.status(400).json({
+          message: "Invalid customer category or fit."
+        });
+      }
       if (modern && (!design || typeof design !== "object" || Array.isArray(design) ||
           design.productId !== product.id || design.garmentType !== product.garmentType ||
           design.size !== item.size || design.patternId !== item.pattern ||
@@ -537,9 +580,56 @@ app.post("/api/orders", requireAuth, async (req, res) => {
           JSON.stringify(design).length > 2000000)) {
         return res.status(400).json({ message: "Invalid or oversized customization design." });
       }
+      if (modern) {
+        const invalidRoster = design.teamRoster.some(player =>
+          !player ||
+          typeof player !== "object" ||
+          Array.isArray(player) ||
+          typeof player.name !== "string" ||
+          player.name.length > 18 ||
+          typeof player.number !== "string" ||
+          !/^\d{0,3}$/.test(player.number) ||
+          (!player.name.trim() && !player.number.trim()) ||
+          !allowedSizes.includes(player.size) ||
+          (
+            player.isCaptain !== undefined &&
+            typeof player.isCaptain !== "boolean"
+          )
+        );
+
+        if (invalidRoster) {
+          return res.status(400).json({
+            message: "Invalid player details in team roster."
+          });
+        }
+      }
+      if (modern && design.teamRoster.length > 0) {
+        const supportsNumberPrint =
+          product.garmentType !== "skirt" &&
+          product.sportSlug !== "chess";
+
+        const rosterTotal = design.teamRoster.reduce(
+          (sum, player) => {
+            const nameCharge = player.name.trim() ? 100 : 0;
+
+            const numberCharge =
+              supportsNumberPrint && player.number.trim()
+                ? 50
+                : 0;
+
+            return sum + product.price +
+              nameCharge + numberCharge;
+          },
+          0
+        );
+
+        unitPrice = rosterTotal / quantity;
+      }
       verifiedItems.push({
         ...(modern ? { catalogProductId: product.id, garmentType: product.garmentType,
           fabric: design.fabric, teamName: design.text?.teamName || "", designSnapshot: design } : {}),
+        customerCategory: customerCategory,
+        ...(modern ? { fit } : {}),
         id: product.id,
         productName: product.name,
         sport: product.sport,
@@ -551,7 +641,7 @@ app.post("/api/orders", requireAuth, async (req, res) => {
         number,
         quantity,
         unitPrice,
-        totalPrice: unitPrice * quantity
+        totalPrice: Math.round(unitPrice * quantity * 100) / 100
       });
     }
 

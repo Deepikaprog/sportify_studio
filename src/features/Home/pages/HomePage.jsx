@@ -9,10 +9,12 @@ import {
   Sparkles,
   Users
 } from "lucide-react";
-import { MEDIA_ASSETS } from "../../../constants/mediaAssets";
+import { MEDIA_ASSETS, getCategoryPreviewImage } from "../../../constants/mediaAssets";
+import { CATEGORY_LIST } from "../../../constants/customerCategories";
 import { formatINR } from "../../../utils/formatters";
 import { ALL_CATALOG_PRODUCTS, ALL_SPORTS } from "../../Sports";
 import { GarmentIllustration2D } from "../../Customizer";
+import { HeroSlider } from "../components/HeroSlider";
 import "../styles/home.css";
 
 const FEATURED_PRODUCT_IDS = [
@@ -28,54 +30,75 @@ const FEATURED_PRODUCT_IDS = [
 
 export function HomePage() {
   const { t } = useTranslation();
+
   const featuredProducts = FEATURED_PRODUCT_IDS.map((id) =>
     ALL_CATALOG_PRODUCTS.find((p) => p.id === id)
   ).filter(Boolean);
 
   return (
     <div className="si-home">
-      {/* 1. Full-Bleed Indian Tricolour Hero Banner */}
-      <section className="si-hero">
-        <img
-          src={MEDIA_ASSETS.heroCampaign}
-          alt="Indian athletes competing in custom Sportify India jerseys"
-          className="si-hero-bg"
-          referrerPolicy="no-referrer"
-        />
-        <div className="si-hero-scrim" aria-hidden="true" />
+      {/* 1. Dynamic 5-Slide Indian Tricolour Hero Carousel */}
+      <HeroSlider />
 
-        <div className="si-container si-hero-content">
-          <span className="si-hero-kicker">{t("hero.kicker")}</span>
-          <h1>{t("hero.title")}</h1>
-          <p>{t("hero.subtitle")}</p>
-          <div className="si-hero-actions">
-            <Link to="/customize/cricket" className="si-btn si-btn-primary">
-              <Box size={17} />
-              {t("hero.ctaStudio")}
-            </Link>
-            <Link to="/sports" className="si-btn si-btn-green">
-              {t("hero.ctaSports")}
-              <ArrowRight size={16} />
-            </Link>
+      {/* 1B. Men, Women & Kids Customer Categories Showcase */}
+      <section className="si-container si-section si-categories-section">
+        <div className="si-section-header">
+          <div>
+            <span className="si-kicker">
+              {t("categories.kicker", { defaultValue: "CUSTOMIZED FOR EVERY ATHLETE" })}
+            </span>
+            <h2 className="si-section-title">
+              {t("categories.homeTitle", { defaultValue: "Shop & Customize by Category" })}
+            </h2>
+            <p className="si-section-subtitle">
+              {t("categories.homeSubtitle", {
+                defaultValue:
+                  "Dedicated anatomical 3D silhouettes and Indian cm size charts across Men / Gents, Women / Ladies, and Kids / Junior."
+              })}
+            </p>
           </div>
-          <div className="si-hero-metrics">
-            <div>
-              <strong className="tabular-nums">15</strong>
-              <span>{t("hero.metricSportsLabel")}</span>
-            </div>
-            <div>
-              <strong className="tabular-nums">75</strong>
-              <span>{t("hero.metricTemplatesLabel")}</span>
-            </div>
-            <div>
-              <strong className="tabular-nums">360°</strong>
-              <span>{t("hero.metricPreviewLabel")}</span>
-            </div>
-            <div>
-              <strong className="tabular-nums">INR ₹</strong>
-              <span>{t("hero.metricCurrencyLabel")}</span>
-            </div>
-          </div>
+          <Link to="/size-guide" className="si-btn si-btn-outline">
+            {t("nav.sizeGuide")}
+            <ArrowRight size={15} />
+          </Link>
+        </div>
+
+        <div className="si-category-cards-grid">
+          {CATEGORY_LIST.map((cat) => (
+            <article key={cat.id} className="si-category-card si-card">
+              <div className="si-category-card-media">
+                <img
+                  src={getCategoryPreviewImage(cat.id)}
+                  alt={`${cat.label} custom Indian sportswear collection`}
+                  loading="lazy"
+                />
+              </div>
+              <div className="si-category-card-body">
+                <div className="si-category-card-meta">
+                  <span>{cat.badgeNote}</span>
+                  <span>·</span>
+                  <span className="tabular-nums">{cat.chestRangeCm}</span>
+                </div>
+                <h3>{cat.label}</h3>
+                <p>{cat.description}</p>
+                <div className="si-category-card-actions">
+                  <Link
+                    to={`/products?category=${cat.id}`}
+                    className="si-btn si-btn-outline si-btn-sm"
+                  >
+                    {t("categories.browseKits", { defaultValue: "Browse Kits" })}
+                  </Link>
+                  <Link
+                    to={`/customize/cricket?category=${cat.id}`}
+                    className="si-btn si-btn-primary si-btn-sm"
+                  >
+                    <Box size={14} />
+                    {t("common.studio3d")}
+                  </Link>
+                </div>
+              </div>
+            </article>
+          ))}
         </div>
       </section>
 
@@ -187,7 +210,7 @@ export function HomePage() {
             <img
               src={MEDIA_ASSETS.studioBanner}
               alt="Sportify India 3D jersey studio workbench"
-              referrerPolicy="no-referrer"
+              loading="lazy"
             />
           </div>
         </div>
@@ -212,6 +235,9 @@ export function HomePage() {
               <div className="si-featured-visual">
                 <GarmentIllustration2D
                   garmentType={product.garmentType}
+                  customerCategory={
+                    ["skirt", "dress", "swimsuit"].includes(product.garmentType) ? "women" : "men"
+                  }
                   colour={product.colour}
                   secondary={product.secondary || "#FFFFFF"}
                   accent="#FF671F"
@@ -254,7 +280,6 @@ export function HomePage() {
             <img
               src={MEDIA_ASSETS.cricketEditorial}
               alt="Custom Indian cricket team match jersey"
-              referrerPolicy="no-referrer"
             />
             <div className="si-editorial-body">
               <span className="si-kicker">{t("home.editorialCricketKicker")}</span>
@@ -271,7 +296,6 @@ export function HomePage() {
             <img
               src={MEDIA_ASSETS.teamKitsEditorial}
               alt="Multi-sport Indian team kits lineup"
-              referrerPolicy="no-referrer"
             />
             <div className="si-editorial-body">
               <span className="si-kicker">{t("home.editorialBulkKicker")}</span>
@@ -285,7 +309,6 @@ export function HomePage() {
           </div>
         </div>
       </section>
-
       {/* 7. Why Sportify India */}
       <section className="si-trust-band">
         <div className="si-container si-trust-grid">

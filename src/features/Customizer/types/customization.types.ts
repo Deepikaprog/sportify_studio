@@ -1,5 +1,6 @@
 import type {
   CollarStyle,
+  CustomerCategoryId,
   FabricId,
   GarmentArchetype,
   LogoLayer,
@@ -17,6 +18,7 @@ export interface TeamRosterEntry {
   name: string;
   number: string;
   size: string;
+  isCaptain?: boolean;
 }
 
 export interface CustomizationDesign {
@@ -28,6 +30,7 @@ export interface CustomizationDesign {
   productName: string;
   basePrice: number;
   garmentType: GarmentArchetype;
+  customerCategory: CustomerCategoryId;
   fit: string;
   sleeveStyle: SleeveStyle;
   collarStyle: CollarStyle;
@@ -54,12 +57,13 @@ export interface DesignPricingBreakdown {
 }
 
 export interface DesignExportSpec {
-  schemaVersion: "2.0.0";
+  schemaVersion: "2.1.0";
   exportedAt: string;
   sportSlug: string;
   sportName: string;
   productId: string;
   garmentType: GarmentArchetype;
+  customerCategory: CustomerCategoryId;
   sleeveStyle: SleeveStyle;
   collarStyle: CollarStyle;
   fabric: FabricId;

@@ -97,6 +97,12 @@ export function CheckoutPage() {
         id: item.id,
         catalogProductId: item.catalogProductId,
         designSnapshot: item.designSnapshot,
+        customerCategory:
+          item.designSnapshot?.customerCategory ??
+          item.customerCategory,
+        fit:
+          item.designSnapshot?.fit ??
+          item.fit,
         secondary: item.secondary || "#111111",
         productName: item.productName,
         sport: item.sport,
@@ -343,7 +349,9 @@ export function CheckoutPage() {
                     </span>
                   </div>
                   <strong className="tabular-nums">
-                    {formatINR(item.unitPrice * item.quantity)}
+                    {formatINR(
+                      Math.round(item.unitPrice * item.quantity * 100) / 100
+                    )}
                   </strong>
                 </div>
               ))}

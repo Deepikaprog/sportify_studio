@@ -135,6 +135,7 @@ export function CartPage() {
                         <button
                           type="button"
                           aria-label="Decrease quantity"
+                          disabled={Boolean(item.teamRoster?.length) || item.quantity <= 1}
                           onClick={() => updateQuantity(item.cartId, item.quantity - 1)}
                         >
                           −
@@ -145,21 +146,35 @@ export function CartPage() {
                           max={100}
                           value={item.quantity}
                           aria-label="Quantity"
+                          disabled={Boolean(item.teamRoster?.length)}
                           className="tabular-nums"
                           onChange={(e) => updateQuantity(item.cartId, e.target.value)}
                         />
                         <button
                           type="button"
                           aria-label="Increase quantity"
+                          disabled={Boolean(item.teamRoster?.length) || item.quantity >= 100}
                           onClick={() => updateQuantity(item.cartId, item.quantity + 1)}
                         >
                           +
                         </button>
                       </div>
-
+                      {item.teamRoster?.length > 0 && (
+                        <small style={{ opacity: 0.75 }}>
+                          Quantity determined by team roster
+                        </small>
+                      )}
                       <div className="si-cart-price tabular-nums">
-                        <small>{formatINR(item.unitPrice)} {t("cart.each")}</small>
-                        <strong>{formatINR(item.unitPrice * item.quantity)}</strong>
+                        <small>
+                          {formatINR(item.unitPrice)}{" "}
+                          {item.teamRoster?.length > 0
+                            ? "avg. per player"
+                            : t("cart.each")}
+                        </small>
+                        <strong>
+                          {formatINR(
+                            Math.round(item.unitPrice * item.quantity * 100) / 100
+                          )}</strong>
                       </div>
                     </div>
                   </div>

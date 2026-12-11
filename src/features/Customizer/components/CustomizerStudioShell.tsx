@@ -1,7 +1,6 @@
-﻿import { Sparkles } from "lucide-react";
-import { AIDesignAssistant } from "./AIDesignAssistant";
-import { useEffect, useMemo, useRef, useState } from "react";
+﻿import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import {
   ArrowLeft,
   Undo2,
@@ -21,19 +20,32 @@ import {
   Trash2,
   Repeat,
   FileJson,
-  ShieldCheck
+  ShieldCheck,
+  Award,
+  Copy,
+  Pencil,
+  Check,
+  X,
+  Sparkles
 } from "lucide-react";
 import { ModelViewer } from "../engine/ModelViewer/ModelViewer";
 import { FABRIC_PROFILES } from "../engine/MaterialManager/MaterialManager";
+import {
+  POLO_GLB_ATTRIBUTION,
+  shouldUsePoloGlbModel
+} from "../engine/ModelLoader/poloGlbMaterials";
+import type { GlbInspectionReport } from "../engine/ModelLoader/poloGlbMaterials";
 import { ColourPicker } from "./ColourPicker/ColourPicker";
 import { PatternPicker } from "./PatternPicker/PatternPicker";
 import { TextEditor } from "./TextEditor/TextEditor";
 import { LogoUploader } from "./LogoUploader/LogoUploader";
 import { PreviewControls } from "./PreviewControls/PreviewControls";
 import { ValidationReportModal } from "./ValidationReportModal";
+import { AIDesignAssistant } from "./AIDesignAssistant";
 import {
   calculateDesignPricing,
   createInitialDesign,
+  findDuplicateRosterNumber,
   normalizeDesignColours,
   useCustomizerStore
 } from "../store/customizerStore";
@@ -46,9 +58,16 @@ import { ALL_SPORTS } from "../../Sports/registry";
 import { useCart, useToast, useUserLibrary } from "../../../hooks";
 import { formatINR } from "../../../utils/formatters";
 import { getSizeChartForGarment } from "../../../constants/sizeCharts";
-import type { MaterialRegionId } from "../types/garment.types";
+import {
+  CATEGORY_LIST,
+  getCustomerCategoryMeta,
+  getFitsForProductAndCategory,
+  getSizesForProductAndCategory
+} from "../../../constants/customerCategories.js";
+import type { CustomerCategoryId, MaterialRegionId } from "../types/garment.types";
+import type { TeamRosterEntry } from "../types/customization.types";
 import "../styles/customizer.css";
-import { useTranslation } from "react-i18next";
+
 const TABS = [
   { id: "ai", label: "AI Design", labelKey: "customizer.aiDesign", icon: Sparkles },
   { id: "garment", label: "Garment", labelKey: "common.details", icon: Shirt },
@@ -94,9 +113,13 @@ export function CustomizerStudioShell({
   const lightingPreset = useCustomizerStore((s) => s.lightingPreset);
   const autoRotate = useCustomizerStore((s) => s.autoRotate);
   const validationDrawerOpen = useCustomizerStore((s) => s.validationDrawerOpen);
+  const preferPoloGlb = useCustomizerStore((s) => s.preferPoloGlb);
+  const glbDiagnosticMode = useCustomizerStore((s) => s.glbDiagnosticMode);
+  const inspectedMaterialName = useCustomizerStore((s) => s.inspectedMaterialName);
 
   const initDesign = useCustomizerStore((s) => s.initDesign);
   const updateDesign = useCustomizerStore((s) => s.updateDesign);
+  const setCustomerCategory = useCustomizerStore((s) => s.setCustomerCategory);
   const setColourZone = useCustomizerStore((s) => s.setColourZone);
   const updateText = useCustomizerStore((s) => s.updateText);
   const addLogo = useCustomizerStore((s) => s.addLogo);
@@ -105,6 +128,9 @@ export function CustomizerStudioShell({
   const duplicateLogo = useCustomizerStore((s) => s.duplicateLogo);
   const moveLogoLayer = useCustomizerStore((s) => s.moveLogoLayer);
   const addRosterPlayer = useCustomizerStore((s) => s.addRosterPlayer);
+  const updateRosterPlayer = useCustomizerStore((s) => s.updateRosterPlayer);
+  const duplicateRosterPlayer = useCustomizerStore((s) => s.duplicateRosterPlayer);
+  const toggleCaptainRosterPlayer = useCustomizerStore((s) => s.toggleCaptainRosterPlayer);
   const removeRosterPlayer = useCustomizerStore((s) => s.removeRosterPlayer);
   const undo = useCustomizerStore((s) => s.undo);
   const redo = useCustomizerStore((s) => s.redo);
@@ -116,6 +142,9 @@ export function CustomizerStudioShell({
   const setLightingPreset = useCustomizerStore((s) => s.setLightingPreset);
   const toggleAutoRotate = useCustomizerStore((s) => s.toggleAutoRotate);
   const setValidationDrawerOpen = useCustomizerStore((s) => s.setValidationDrawerOpen);
+  const setPreferPoloGlb = useCustomizerStore((s) => s.setPreferPoloGlb);
+  const setGlbDiagnosticMode = useCustomizerStore((s) => s.setGlbDiagnosticMode);
+  const setInspectedMaterialName = useCustomizerStore((s) => s.setInspectedMaterialName);
 
   useEffect(() => {
     initDesign(startDesign);
@@ -124,8 +153,18 @@ export function CustomizerStudioShell({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [designTitle, setDesignTitle] = useState(startDesign.title || `${sportConfig.name} Custom Kit`);
   const [showSizeGuide, setShowSizeGuide] = useState(false);
-  const [rosterDraft, setRosterDraft] = useState({ name: "", number: "", size: "M" });
+  const [rosterDraft, setRosterDraft] = useState({
+    name: "",
+    number: "",
+    size: "M",
+    isCaptain: false
+  });
+  const [preventDuplicateNumbers, setPreventDuplicateNumbers] = useState(true);
+  const [rosterError, setRosterError] = useState("");
+  const [editingRosterId, setEditingRosterId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState({ name: "", number: "", size: "M" });
   const [zoomStepTrigger, setZoomStepTrigger] = useState({ dir: 0, seq: 0 });
+  const [glbInspection, setGlbInspection] = useState<GlbInspectionReport | null>(null);
 
   useEffect(() => {
     setDesignTitle(startDesign.title || `${sportConfig.name} Custom Kit`);
@@ -149,9 +188,27 @@ export function CustomizerStudioShell({
   );
   const isSwimwear = ["swimsuit", "jammers"].includes(design.garmentType);
   const isSleeveless =
-    design.garmentType === "singlet" || design.sleeveStyle === "sleeveless";
+    design.garmentType === "singlet" ||
+    design.garmentType === "dress" ||
+    design.sleeveStyle === "sleeveless";
+  const isPoloGlbActive = shouldUsePoloGlbModel(design.garmentType, preferPoloGlb);
+  const canTogglePoloGlb = design.garmentType === "jersey";
 
   const colourZones = useMemo(() => {
+    if (isPoloGlbActive) {
+      return [
+        { id: "body", label: "Front Body" },
+        { id: "back", label: "Back Body" },
+        { id: "leftSleeve", label: "Left Sleeve" },
+        { id: "rightSleeve", label: "Right Sleeve" },
+        { id: "cuffs", label: "Lower Sleeve Panels" },
+        { id: "collar", label: "Collar" },
+        { id: "placket", label: "Front Placket" },
+        { id: "buttons", label: "Buttons" },
+        { id: "pocket", label: "Chest Pocket" },
+        { id: "secondary", label: "Pattern Accent" }
+      ];
+    }
     if (isBottomGarment) {
       return [
         { id: "body", label: "Main Body" },
@@ -169,6 +226,17 @@ export function CustomizerStudioShell({
         { id: "sidePanels", label: "Side Panels" },
         { id: "secondary", label: "Pattern & Cap" },
         { id: "trim", label: "Leg & Cap Trim" }
+      ];
+    }
+    if (design.garmentType === "dress") {
+      return [
+        { id: "body", label: "Front Bodice & Skirt" },
+        { id: "back", label: "Back Bodice" },
+        { id: "collar", label: "Neckline Trim" },
+        { id: "waistband", label: "Waist Seam" },
+        { id: "sidePanels", label: "Side Panels" },
+        { id: "secondary", label: "Pattern Accent" },
+        { id: "trim", label: "Skirt Hem Trim" }
       ];
     }
     const zones = [
@@ -190,12 +258,49 @@ export function CustomizerStudioShell({
       );
     }
     return zones;
-  }, [isBottomGarment, design.garmentType, isSleeveless]);
+  }, [isPoloGlbActive, isBottomGarment, design.garmentType, isSleeveless]);
 
   const pricing = useMemo(() => calculateDesignPricing(design), [design]);
-  const sizeChart = getSizeChartForGarment(design.garmentType);
+  const activeCategory = (design.customerCategory || "men") as CustomerCategoryId;
+  const activeCategoryMeta = getCustomerCategoryMeta(activeCategory);
+  const categorySizes = useMemo(
+    () => getSizesForProductAndCategory(activeProduct, activeCategory),
+    [activeProduct, activeCategory]
+  );
+  const categoryFits = useMemo(
+    () => getFitsForProductAndCategory(activeProduct, activeCategory),
+    [activeProduct, activeCategory]
+  );
+  const sizeChart = useMemo(
+    () => getSizeChartForGarment(design.garmentType, activeCategory),
+    [design.garmentType, activeCategory]
+  );
+
+  useEffect(() => {
+    setRosterDraft((prev) =>
+      categorySizes.includes(prev.size)
+        ? prev
+        : { ...prev, size: categorySizes[Math.min(2, categorySizes.length - 1)] || "M" }
+    );
+  }, [categorySizes]);
+
+  function handleSelectCategory(catId: CustomerCategoryId) {
+    if (catId === activeCategory) return;
+    const result = setCustomerCategory(catId, activeProduct);
+    const meta = getCustomerCategoryMeta(catId);
+    if (result?.sizeAdjusted) {
+      showToast(
+        `Switched silhouette to ${meta.label} · Size mapped ${result.previousSize} → ${result.nextSize} (customization kept)`,
+        "info"
+      );
+    } else {
+      showToast(`Switched 3D silhouette to ${meta.label}`, "info");
+    }
+  }
 
   function handleSelectGarment(prod: any) {
+    const nextSizes = getSizesForProductAndCategory(prod, activeCategory);
+    const nextFits = getFitsForProductAndCategory(prod, activeCategory);
     updateDesign((curr) => ({
       ...curr,
       productId: prod.id,
@@ -203,10 +308,11 @@ export function CustomizerStudioShell({
       productName: prod.name,
       basePrice: prod.price,
       garmentType: prod.garmentType,
+      fit: nextFits.includes(curr.fit) ? curr.fit : nextFits[0] || curr.fit,
       sleeveStyle: prod.sleeveOptions?.[0] || "half",
       collarStyle: prod.collarOptions?.[0] || "round",
       fabric: prod.defaultFabric || curr.fabric,
-      size: prod.sizes?.includes(curr.size) ? curr.size : prod.sizes?.[0] || "M"
+      size: nextSizes.includes(curr.size) ? curr.size : nextSizes[0] || "M"
     }));
     setActiveZone("body");
   }
@@ -214,7 +320,7 @@ export function CustomizerStudioShell({
   function handleApplyTemplate(tpl: any) {
     updateDesign((curr) => ({
       ...curr,
-      title: `${sportConfig.name} â€” ${tpl.name}`,
+      title: `${sportConfig.name} — ${tpl.name}`,
       patternId: tpl.patternId,
       colours: normalizeDesignColours({
         ...curr.colours,
@@ -230,7 +336,7 @@ export function CustomizerStudioShell({
         colour: tpl.textColour || curr.text.colour
       }
     }));
-    setDesignTitle(`${sportConfig.name} â€” ${tpl.name}`);
+    setDesignTitle(`${sportConfig.name} — ${tpl.name}`);
     showToast(`Applied "${tpl.name}" template`, "success");
   }
 
@@ -285,17 +391,68 @@ export function CustomizerStudioShell({
   }
 
   function handleAddRosterRow() {
-    if (!rosterDraft.name.trim() && !rosterDraft.number.trim()) return;
+    setRosterError("");
+    const cleanName = rosterDraft.name.trim().toUpperCase();
+    const cleanNum = rosterDraft.number.trim();
+    if (!cleanName && !cleanNum) {
+      setRosterError("Enter a player name or jersey number.");
+      return;
+    }
+    if (preventDuplicateNumbers && cleanNum) {
+      const conflict = findDuplicateRosterNumber(design.teamRoster || [], cleanNum);
+      if (conflict) {
+        setRosterError(
+          `Jersey #${cleanNum} is already assigned to ${conflict.name || "another player"}.`
+        );
+        return;
+      }
+    }
     addRosterPlayer({
       id:
         typeof crypto !== "undefined" && crypto.randomUUID
           ? crypto.randomUUID()
           : `player-${Date.now()}`,
-      name: rosterDraft.name.trim().toUpperCase(),
-      number: rosterDraft.number.trim(),
-      size: rosterDraft.size
+      name: cleanName,
+      number: cleanNum,
+      size: rosterDraft.size,
+      isCaptain: rosterDraft.isCaptain
     });
-    setRosterDraft({ name: "", number: "", size: rosterDraft.size });
+    setRosterDraft({
+      name: "",
+      number: "",
+      size: rosterDraft.size,
+      isCaptain: false
+    });
+  }
+
+  function handleStartEditRoster(player: TeamRosterEntry) {
+    setRosterError("");
+    setEditingRosterId(player.id);
+    setEditDraft({
+      name: player.name || "",
+      number: player.number || "",
+      size: player.size || "M"
+    });
+  }
+
+  function handleSaveRosterEdit(id: string) {
+    setRosterError("");
+    const cleanNum = editDraft.number.trim();
+    if (preventDuplicateNumbers && cleanNum) {
+      const conflict = findDuplicateRosterNumber(design.teamRoster || [], cleanNum, id);
+      if (conflict) {
+        setRosterError(
+          `Jersey #${cleanNum} is already assigned to ${conflict.name || "another player"}.`
+        );
+        return;
+      }
+    }
+    updateRosterPlayer(id, {
+      name: editDraft.name.trim().toUpperCase(),
+      number: cleanNum,
+      size: editDraft.size
+    });
+    setEditingRosterId(null);
   }
 
   return (
@@ -331,19 +488,26 @@ export function CustomizerStudioShell({
 
         <div className="cust-topbar-meta">
           <span>{sportConfig.name} 3D Studio</span>
-          <span>Â·</span>
+          <span>·</span>
+          <span>{activeCategoryMeta.shortLabel}</span>
+          <span>·</span>
           <span>{activeProduct.name}</span>
-          <span>Â·</span>
-          <span className="tabular-nums">{formatINR(pricing.unitPrice)} / unit</span>
+          <span>·</span>
+          <span className="tabular-nums">
+            {formatINR(pricing.unitPrice)}
+            {design.teamRoster?.length > 0
+              ? " / player (avg.)"
+              : " / unit"}
+          </span>
           <button
-  type="button"
-  className={`cust-ai-topbar-btn ${activeTab === "ai" ? "active" : ""}`}
-  onClick={() => setActiveTab("ai")}
->
-  <Sparkles size={14} />
-  AI Design
-</button>
-<button
+            type="button"
+            className={`cust-ai-topbar-btn ${activeTab === "ai" ? "active" : ""}`}
+            onClick={() => setActiveTab("ai")}
+          >
+            <Sparkles size={14} />
+            {t("customizer.aiDesign", { defaultValue: "AI Design" })}
+          </button>
+          <button
             type="button"
             className="cust-audit-btn"
             onClick={() => setValidationDrawerOpen(true)}
@@ -354,10 +518,100 @@ export function CustomizerStudioShell({
         </div>
       </div>
 
+      {/* 7-Step Guided Workflow Strip */}
+      <div className="cust-stepper-strip" aria-label="7-step customization workflow">
+        <button
+          type="button"
+          className="cust-step-item done"
+          onClick={() => navigate("/sports")}
+        >
+          <span className="cust-step-num">1</span>
+          <span>Sport: {sportConfig.name}</span>
+        </button>
+        <button
+          type="button"
+          className={`cust-step-item ${activeTab === "garment" ? "active" : "done"}`}
+          onClick={() => setActiveTab("garment")}
+        >
+          <span className="cust-step-num">2</span>
+          <span>Category: {activeCategoryMeta.shortLabel}</span>
+        </button>
+        <button
+          type="button"
+          className={`cust-step-item ${activeTab === "garment" ? "active" : "done"}`}
+          onClick={() => setActiveTab("garment")}
+        >
+          <span className="cust-step-num">3</span>
+          <span>Garment</span>
+        </button>
+        <button
+          type="button"
+          className={`cust-step-item ${activeTab === "garment" ? "active" : "done"}`}
+          onClick={() => {
+            setActiveTab("garment");
+            setShowSizeGuide(true);
+          }}
+        >
+          <span className="cust-step-num">4</span>
+          <span>Size: {design.size}</span>
+        </button>
+        <button
+          type="button"
+          className={`cust-step-item ${
+            ["ai", "colours", "patterns", "text", "logos", "fabric", "team"].includes(activeTab)
+              ? "active"
+              : ""
+          }`}
+          onClick={() => setActiveTab("colours")}
+        >
+          <span className="cust-step-num">5</span>
+          <span>Customize</span>
+        </button>
+        <button
+          type="button"
+          className="cust-step-item"
+          onClick={() => focusView("threeQuarter")}
+        >
+          <span className="cust-step-num">6</span>
+          <span>3D Preview</span>
+        </button>
+        <button
+          type="button"
+          className="cust-step-item"
+          onClick={handleAddToCart}
+        >
+          <span className="cust-step-num">7</span>
+          <span>Save / Cart</span>
+        </button>
+      </div>
+
       {/* 3-Panel Main Workspace */}
       <div className="cust-workspace">
-        {/* LEFT PANEL: Garments, 5 Editable Templates & Category Navigation */}
+        {/* LEFT PANEL: Category Selector, Garments, 5 Editable Templates & Customization Rail */}
         <aside className="cust-left-rail">
+          <div className="cust-rail-block">
+            <h2 className="cust-rail-heading">
+              {t("categories.customerCategory", { defaultValue: "Customer Category" })}
+            </h2>
+            <div className="cust-cat-segmented" role="group" aria-label="Select Men, Women, or Kids fit">
+              {CATEGORY_LIST.map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  className={`cust-cat-seg-btn ${activeCategory === cat.id ? "active" : ""}`}
+                  aria-pressed={activeCategory === cat.id}
+                  onClick={() => handleSelectCategory(cat.id as CustomerCategoryId)}
+                >
+                  <strong>{cat.shortLabel}</strong>
+                  <small>{cat.id === "kids" ? "4–15Y" : "XS–XXL"}</small>
+                </button>
+              ))}
+            </div>
+            <p className="cust-hint" style={{ marginTop: 6 }}>
+              {activeCategoryMeta.badgeNote}
+            </p>
+          </div>
+
           <div className="cust-rail-block">
             <h2 className="cust-rail-heading">{sportConfig.name} Garments</h2>
             <div className="cust-garment-list">
@@ -440,6 +694,15 @@ export function CustomizerStudioShell({
             onToggleAutoRotate={toggleAutoRotate}
             isFullscreen={isFullscreen}
             onToggleFullscreen={handleToggleFullscreen}
+            canTogglePoloGlb={canTogglePoloGlb}
+            isPoloGlbActive={isPoloGlbActive}
+            onTogglePoloGlb={() => {
+              const next = !preferPoloGlb;
+              setPreferPoloGlb(next);
+              if (!next) setGlbDiagnosticMode(false);
+            }}
+            diagnosticMode={glbDiagnosticMode}
+            onToggleDiagnosticMode={() => setGlbDiagnosticMode(!glbDiagnosticMode)}
           />
 
           <div className="cust-viewport-body">
@@ -451,10 +714,94 @@ export function CustomizerStudioShell({
               lightingPreset={lightingPreset}
               autoRotate={autoRotate}
               mode={viewMode}
+              preferPoloGlb={preferPoloGlb}
+              diagnosticMode={glbDiagnosticMode}
+              inspectedMaterialName={inspectedMaterialName}
+              onInspectionReady={setGlbInspection}
+              onSwitchTo2D={() => setViewMode("2d")}
               onSnapshotReady={(fn) => {
                 snapshotFnRef.current = fn;
               }}
             />
+
+            {glbDiagnosticMode && isPoloGlbActive && glbInspection && (
+              <aside
+                className="cust-glb-diagnostic-panel"
+                aria-label="GLB Material Diagnostic Inspector"
+                data-testid="glb-diagnostic-panel"
+              >
+                <div className="cust-glb-diag-head">
+                  <div>
+                    <strong>GLB Material Inspector</strong>
+                    <small>
+                      {glbInspection.totalMeshes} meshes · {glbInspection.totalMaterials} materials ·{" "}
+                      {glbInspection.totalTriangles.toLocaleString()} tris
+                    </small>
+                  </div>
+                  <button
+                    type="button"
+                    className="cust-icon-btn"
+                    aria-label="Close material inspector"
+                    onClick={() => setGlbDiagnosticMode(false)}
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+
+                <div className="cust-glb-diag-actions">
+                  <button
+                    type="button"
+                    className={`cust-vbtn ${inspectedMaterialName === null ? "active" : ""}`}
+                    onClick={() => setInspectedMaterialName(null)}
+                  >
+                    Show All Regions
+                  </button>
+                  <button
+                    type="button"
+                    className="cust-vbtn"
+                    onClick={() => {
+                      setGlbDiagnosticMode(false);
+                      setActiveTab("colours");
+                    }}
+                  >
+                    Back to Colours
+                  </button>
+                </div>
+
+                <div className="cust-glb-diag-list">
+                  {glbInspection.materials.map((item) => {
+                    const isSelected = inspectedMaterialName === item.materialName;
+                    return (
+                      <button
+                        key={item.materialName}
+                        type="button"
+                        className={`cust-glb-diag-row ${isSelected ? "active" : ""}`}
+                        onClick={() => {
+                          setInspectedMaterialName(isSelected ? null : item.materialName);
+                          if (item.regionId === "back") focusView("back");
+                          else if (item.regionId === "leftSleeve") focusView("left");
+                          else if (item.regionId === "rightSleeve") focusView("right");
+                          else focusView("front");
+                        }}
+                      >
+                        <span
+                          className="cust-swatch-dot"
+                          style={{ backgroundColor: item.diagnosticColor }}
+                        />
+                        <div className="cust-glb-diag-info">
+                          <strong>{item.label}</strong>
+                          <code>{item.materialName}</code>
+                          <small>
+                            {item.meshNames.join(", ")} · {item.vertexCount.toLocaleString()} verts ·{" "}
+                            {item.hasUV ? "UV ✓" : "No UV"}
+                          </small>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </aside>
+            )}
 
             {sportConfig.slug === "basketball" && activeProduct.reversible && (
               <button
@@ -473,7 +820,40 @@ export function CustomizerStudioShell({
             )}
 
             <div className="cust-stage-caption">
-              Drag to rotate 360Â° Â· Scroll to zoom Â· Anatomically sculpted 3D garment prototype
+              {isPoloGlbActive ? (
+                <>
+                  Drag to rotate 360° · Scroll to zoom · 3D Model:{" "}
+                  <a
+                    href={POLO_GLB_ATTRIBUTION.sourceUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="cust-attribution-link"
+                  >
+                    {POLO_GLB_ATTRIBUTION.title}
+                  </a>{" "}
+                  by{" "}
+                  <a
+                    href={POLO_GLB_ATTRIBUTION.authorUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="cust-attribution-link"
+                  >
+                    {POLO_GLB_ATTRIBUTION.author}
+                  </a>{" "}
+                  (
+                  <a
+                    href={POLO_GLB_ATTRIBUTION.licenseUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="cust-attribution-link"
+                  >
+                    {POLO_GLB_ATTRIBUTION.license}
+                  </a>
+                  )
+                </>
+              ) : (
+                "Drag to rotate 360° · Scroll to zoom · Anatomically sculpted 3D garment prototype"
+              )}
             </div>
           </div>
         </section>
@@ -490,19 +870,41 @@ export function CustomizerStudioShell({
                 onResetAll={() => {
                   resetDesign(
                     createInitialDesign(
-                      sportConfig,
-                      activeProduct,
-                      sportConfig.templates[0]
-                    )
+                    sportConfig,
+                    activeProduct,
+                    sportConfig.templates[0],
+                    design.customerCategory,
+                    design.size
+                  )
                   );
                   showToast("Design reset to sport default.");
                 }}
                 onShowToast={showToast}
               />
             )}
+
             {activeTab === "garment" && (
               <div className="cust-panel-stack">
                 <span className="cust-field-label">Garment Configuration</span>
+
+                <div className="cust-field">
+                  <label className="cust-field-label">
+                    Fit Category ({activeCategoryMeta.label})
+                  </label>
+                  <div className="cust-cat-segmented" role="group" aria-label="Fit silhouette category">
+                    {CATEGORY_LIST.map((cat) => (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        className={`cust-cat-seg-btn ${activeCategory === cat.id ? "active" : ""}`}
+                        onClick={() => handleSelectCategory(cat.id as CustomerCategoryId)}
+                      >
+                        <strong>{cat.shortLabel}</strong>
+                        <small>{cat.chestRangeCm}</small>
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
                 {activeProduct.collarOptions?.length > 0 && !isSwimwear && !isBottomGarment && (
                   <div className="cust-field">
@@ -554,11 +956,11 @@ export function CustomizerStudioShell({
                   </div>
                 )}
 
-                {activeProduct.fits?.length > 0 && (
+                {categoryFits.length > 0 && (
                   <div className="cust-field">
                     <label className="cust-field-label">Fit Cut</label>
                     <div className="cust-option-grid">
-                      {activeProduct.fits.map((fit: string) => (
+                      {categoryFits.map((fit: string) => (
                         <button
                           key={fit}
                           type="button"
@@ -570,6 +972,12 @@ export function CustomizerStudioShell({
                       ))}
                     </div>
                   </div>
+                )}
+
+                {isSwimwear && (
+                  <p className="cust-hint">
+                    Hydrodynamic chlorine-resistant construction with streamlined flatlock seams.
+                  </p>
                 )}
 
                 {sportConfig.slug === "volleyball" && !isBottomGarment && (
@@ -585,7 +993,9 @@ export function CustomizerStudioShell({
 
                 <div className="cust-field">
                   <div className="cust-row-between">
-                    <label className="cust-field-label">Indian Size (cm)</label>
+                    <label className="cust-field-label">
+                      Indian {activeCategoryMeta.shortLabel} Size ({activeCategory === "kids" ? "Age" : "cm"})
+                    </label>
                     <button
                       type="button"
                       className="cust-link-btn"
@@ -595,7 +1005,7 @@ export function CustomizerStudioShell({
                     </button>
                   </div>
                   <div className="cust-size-grid">
-                    {(activeProduct.sizes || ["XS", "S", "M", "L", "XL", "XXL"]).map((sz: string) => (
+                    {categorySizes.map((sz: string) => (
                       <button
                         key={sz}
                         type="button"
@@ -642,7 +1052,7 @@ export function CustomizerStudioShell({
                         updateDesign({ quantity: Math.max(1, design.quantity - 1) })
                       }
                     >
-                      âˆ’
+                      −
                     </button>
                     <span className="tabular-nums">{design.quantity}</span>
                     <button
@@ -669,7 +1079,15 @@ export function CustomizerStudioShell({
                   if (z === "back") focusView("back");
                   else if (z === "sidePanels" || z === "leftSleeve") focusView("left");
                   else if (z === "rightSleeve") focusView("right");
-                  else if (z === "body") focusView("front");
+                  else if (
+                    z === "body" ||
+                    z === "collar" ||
+                    z === "placket" ||
+                    z === "buttons" ||
+                    z === "pocket"
+                  ) {
+                    focusView("front");
+                  }
                 }}
                 onChangeColour={(z, hex) => setColourZone(z as MaterialRegionId, hex)}
                 onSyncFrontBack={() => setColourZone("back", design.colours.body)}
@@ -752,48 +1170,82 @@ export function CustomizerStudioShell({
               <div className="cust-panel-stack">
                 <span className="cust-field-label">Squad / Team Roster Ordering</span>
                 <p className="cust-hint">
-                  Add individual player names, numbers & sizes for college, academy, or club team kits.
+                  Add individual player names, numbers, sizes & captain designations for your squad.
                 </p>
+
+                <label className="cust-check-row">
+                  <input
+                    type="checkbox"
+                    checked={preventDuplicateNumbers}
+                    onChange={(e) => {
+                      setPreventDuplicateNumbers(e.target.checked);
+                      setRosterError("");
+                    }}
+                  />
+                  <span>Prevent duplicate jersey numbers</span>
+                </label>
 
                 <div className="cust-roster-form">
                   <input
                     type="text"
+                    aria-label="Player Name"
                     className="cust-input"
                     placeholder="Player Name"
                     maxLength={18}
                     value={rosterDraft.name}
-                    onChange={(e) =>
-                      setRosterDraft((r) => ({ ...r, name: e.target.value }))
-                    }
+                    onChange={(e) => {
+                      setRosterError("");
+                      setRosterDraft((r) => ({ ...r, name: e.target.value }));
+                    }}
                   />
                   <div className="cust-two-col">
                     <input
                       type="text"
+                      aria-label="Jersey Number"
                       className="cust-input tabular-nums"
                       placeholder="No."
                       maxLength={3}
                       value={rosterDraft.number}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        setRosterError("");
                         setRosterDraft((r) => ({
                           ...r,
                           number: e.target.value.replace(/\D/g, "").slice(0, 3)
-                        }))
-                      }
+                        }));
+                      }}
                     />
                     <select
+                      aria-label="Player Size"
                       className="cust-select"
                       value={rosterDraft.size}
                       onChange={(e) =>
                         setRosterDraft((r) => ({ ...r, size: e.target.value }))
                       }
                     >
-                      {(activeProduct.sizes || ["S", "M", "L", "XL", "XXL"]).map((sz: string) => (
+                      {(categorySizes || ["S", "M", "L", "XL", "XXL"]).map((sz: string) => (
                         <option key={sz} value={sz}>
                           Size {sz}
                         </option>
                       ))}
                     </select>
                   </div>
+                  <label className="cust-check-row">
+                    <input
+                      type="checkbox"
+                      checked={rosterDraft.isCaptain}
+                      onChange={(e) =>
+                        setRosterDraft((r) => ({ ...r, isCaptain: e.target.checked }))
+                      }
+                    />
+                    <span>Designate as Team Captain (C)</span>
+                  </label>
+
+                  {rosterError && (
+                    <p className="cust-error-msg" role="alert">
+                      {rosterError}
+                    </p>
+                  )}
+
                   <button
                     type="button"
                     className="si-btn si-btn-outline si-btn-sm"
@@ -806,20 +1258,127 @@ export function CustomizerStudioShell({
 
                 {design.teamRoster?.length > 0 && (
                   <div className="cust-roster-list">
-                    {design.teamRoster.map((player) => (
-                      <div key={player.id} className="cust-roster-row">
-                        <span className="tabular-nums">#{player.number || "â€”"}</span>
-                        <strong>{player.name || "Unnamed"}</strong>
-                        <span>{player.size}</span>
-                        <button
-                          type="button"
-                          aria-label={`Remove ${player.name || "player"}`}
-                          onClick={() => removeRosterPlayer(player.id)}
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    ))}
+                    {design.teamRoster.map((player) => {
+                      const isEditing = editingRosterId === player.id;
+                      if (isEditing) {
+                        return (
+                          <div key={player.id} className="cust-roster-edit-card">
+                            <input
+                              type="text"
+                              aria-label="Edit player name"
+                              className="cust-input"
+                              maxLength={18}
+                              value={editDraft.name}
+                              onChange={(e) =>
+                                setEditDraft((d) => ({ ...d, name: e.target.value }))
+                              }
+                            />
+                            <div className="cust-two-col">
+                              <input
+                                type="text"
+                                aria-label="Edit jersey number"
+                                className="cust-input tabular-nums"
+                                maxLength={3}
+                                value={editDraft.number}
+                                onChange={(e) =>
+                                  setEditDraft((d) => ({
+                                    ...d,
+                                    number: e.target.value.replace(/\D/g, "").slice(0, 3)
+                                  }))
+                                }
+                              />
+                              <select
+                                aria-label="Edit player size"
+                                className="cust-select"
+                                value={editDraft.size}
+                                onChange={(e) =>
+                                  setEditDraft((d) => ({ ...d, size: e.target.value }))
+                                }
+                              >
+                                {(categorySizes || ["S", "M", "L", "XL", "XXL"]).map(
+                                  (sz: string) => (
+                                    <option key={sz} value={sz}>
+                                      {sz}
+                                    </option>
+                                  )
+                                )}
+                              </select>
+                            </div>
+                            <div className="cust-roster-edit-actions">
+                              <button
+                                type="button"
+                                className="cust-mini-btn"
+                                onClick={() => handleSaveRosterEdit(player.id)}
+                              >
+                                <Check size={13} />
+                                Save
+                              </button>
+                              <button
+                                type="button"
+                                className="cust-mini-btn"
+                                onClick={() => setEditingRosterId(null)}
+                              >
+                                <X size={13} />
+                                Cancel
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      return (
+                        <div key={player.id} className="cust-roster-row">
+                          <div className="cust-roster-info">
+                            <span className="tabular-nums cust-roster-num">
+                              #{player.number || "—"}
+                            </span>
+                            <strong>{player.name || "Unnamed"}</strong>
+                            <span className="cust-roster-size">{player.size}</span>
+                            {player.isCaptain && (
+                              <span className="cust-captain-badge">CAPTAIN</span>
+                            )}
+                          </div>
+                          <div className="cust-roster-actions">
+                            <button
+                              type="button"
+                              className={`cust-icon-btn ${player.isCaptain ? "active" : ""}`}
+                              title="Toggle Captain"
+                              aria-label={`Toggle captain for ${player.name || "player"}`}
+                              onClick={() => toggleCaptainRosterPlayer(player.id)}
+                            >
+                              <Award size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              className="cust-icon-btn"
+                              title="Edit Player"
+                              aria-label={`Edit ${player.name || "player"}`}
+                              onClick={() => handleStartEditRoster(player)}
+                            >
+                              <Pencil size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              className="cust-icon-btn"
+                              title="Duplicate Player"
+                              aria-label={`Duplicate ${player.name || "player"}`}
+                              onClick={() => duplicateRosterPlayer(player.id)}
+                            >
+                              <Copy size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              className="cust-icon-danger"
+                              title="Remove Player"
+                              aria-label={`Remove ${player.name || "player"}`}
+                              onClick={() => removeRosterPlayer(player.id)}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -833,12 +1392,16 @@ export function CustomizerStudioShell({
               <span>{formatINR(pricing.basePrice)}</span>
             </div>
             <div className="cust-price-row">
-              <span>Name + Number print</span>
+              <span>
+                {design.teamRoster?.length > 0
+                  ? "Name + Number print (avg.)"
+                  : "Name + Number print"}
+              </span>
               <span>{formatINR(pricing.nameCharge + pricing.numberCharge)}</span>
             </div>
             <div className="cust-price-row">
               <span>Quantity</span>
-              <span>Ã— {pricing.effectiveQuantity}</span>
+              <span>× {pricing.effectiveQuantity}</span>
             </div>
             <div className="cust-price-total">
               <strong>Estimated Total</strong>
@@ -873,12 +1436,20 @@ export function CustomizerStudioShell({
             type="button"
             className="si-btn si-btn-ghost si-btn-sm"
             onClick={() => {
-              resetDesign(createInitialDesign(sportConfig, activeProduct, sportConfig.templates[0]));
+              resetDesign(
+                createInitialDesign(
+                  sportConfig,
+                  activeProduct,
+                  sportConfig.templates[0],
+                  design.customerCategory,
+                  design.size
+                )
+              );
               showToast("Design reset to sport default.");
             }}
           >
             <RotateCcw size={15} />
-            Reset
+            {t("customizer.resetDesign")}
           </button>
         </div>
 
@@ -897,15 +1468,16 @@ export function CustomizerStudioShell({
             onClick={handleSaveDesign}
           >
             <Bookmark size={15} />
-            Save Design
+            {t("customizer.saveDraft")}
           </button>
           <button
             type="button"
             className="si-btn si-btn-outline si-btn-sm"
             onClick={handleDownloadPreview}
+            title="Download a 3D snapshot PNG of the current viewport angle"
           >
             <Download size={15} />
-            Download PNG
+            {t("customizer.downloadPng")}
           </button>
           <button
             type="button"
@@ -913,7 +1485,7 @@ export function CustomizerStudioShell({
             onClick={handleAddToCart}
           >
             <ShoppingBag size={16} />
-            Add to Cart Â· {formatINR(pricing.estimatedTotal)}
+            {t("customizer.addToCart")} · {formatINR(pricing.estimatedTotal)}
           </button>
         </div>
       </footer>
@@ -925,4 +1497,3 @@ export function CustomizerStudioShell({
     </div>
   );
 }
-
