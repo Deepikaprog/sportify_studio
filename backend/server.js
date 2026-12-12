@@ -12,6 +12,7 @@ const crypto = require("crypto");
 const { rateLimit } = require("express-rate-limit");
 const products = require("./products");
 const catalogue = require("./catalogue.json");
+const { registerProductRoutes } = require("./productRoutes");
 const {
   getAllowedSizes,
   getAllowedFits,
@@ -1138,6 +1139,12 @@ app.patch(
       });
     }
   }
+);
+registerProductRoutes(
+  app,
+  db,
+  requireAuth,
+  requireAdmin
 );
 registerGoogleAuth(app, db, createSession);
 registerAIDesignRoutes(app, requireAuth, catalogue);

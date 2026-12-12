@@ -514,3 +514,141 @@
     padding: 12px;
   }
 }
+/* PRODUCT MANAGEMENT */
+
+.si-admin-product-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.si-admin-product-stats > div {
+  padding: 20px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 12px;
+  background: var(--bg-subtle);
+}
+
+.si-admin-product-stats span {
+  display: block;
+  font-size: 14px;
+  color: var(--ink-secondary);
+  margin-bottom: 8px;
+}
+
+.si-admin-product-stats strong {
+  font-size: 28px;
+  color: var(--ink-primary);
+}
+
+.si-admin-product-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.si-admin-product-controls
+.si-admin-customer-search {
+  flex: 1;
+  min-width: 180px;
+  margin-bottom: 0;
+}
+
+.si-admin-product-controls select,
+.si-admin-product-editor input[type="number"] {
+  padding: 12px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  color: var(--ink-primary);
+  font: inherit;
+}
+
+.si-admin-product-notice {
+  padding: 14px 16px;
+  margin-bottom: 20px;
+  border-left: 3px solid #f59e0b;
+  background: var(--bg-subtle);
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.si-admin-product-editor {
+  padding: 24px;
+  margin-bottom: 24px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 12px;
+  background: var(--bg-subtle);
+}
+
+.si-admin-product-editor
+.si-admin-customer-heading {
+  justify-content: space-between;
+}
+
+.si-admin-product-editor label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 18px;
+  font-weight: 500;
+}
+
+.si-admin-product-editor input[type="number"] {
+  width: 100%;
+  max-width: 300px;
+}
+
+.si-admin-product-editor
+.si-admin-product-checkbox {
+  flex-direction: row;
+  align-items: center;
+}
+
+.si-admin-product-checkbox input {
+  width: 18px;
+  height: 18px;
+  accent-color: #6366f1;
+}
+
+.si-product-active,
+.si-product-inactive {
+  display: inline-block;
+  padding: 5px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.si-product-active {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.si-product-inactive {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+@media (max-width: 600px) {
+  .si-admin-product-stats {
+    grid-template-columns: 1fr;
+  }
+
+  .si-admin-product-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .si-admin-product-controls
+  .si-admin-customer-search {
+    max-width: none;
+  }
+
+  .si-admin-product-editor {
+    padding: 14px;
+  }
+}

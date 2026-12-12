@@ -26,6 +26,7 @@ import "../styles/admin.css";
 import { exportOrdersCSV } from "../utils/exportOrders";
 import { AdminOrderDetails } from "../components/AdminOrderDetails";
 import { AdminCustomers } from "../components/AdminCustomers";
+import { AdminProducts } from "../components/AdminProducts";
 const AdminAnalytics = lazy(() =>
   import("../components/AdminAnalytics").then((module) => ({
     default: module.AdminAnalytics
@@ -240,9 +241,20 @@ export function AdminDashboardPage() {
           >
             Customer Management
           </button>
+
+          <button
+            type="button"
+            className={`si-admin-tab ${activeTab === "products" ? "active" : ""}`}
+            aria-pressed={activeTab === "products"}
+            onClick={() => setActiveTab("products")}
+          >
+            Product Management
+          </button>
         </div>
 
         {activeTab === "customers" && <AdminCustomers />}
+
+        {activeTab === "products" && <AdminProducts />}
 
         {activeTab === "orders" && (
           <>
