@@ -843,7 +843,166 @@ function requireAdmin(req, res, next) {
 
 
 // ADMIN DASHBOARD API
+// ADMIN CUSTOMER MANAGEMENT
 
+app.get(
+  "/api/admin/customers",
+  requireAuth,
+  requireAdmin,
+  async (req, res) => {
+    try {
+      const search = String(req.query.search || "")
+        .trim()
+        .slice(0, 100);
+
+      const page = Math.max(
+        1,
+        Math.min(100000, parseInt(req.query.page, 10) || 1)
+      );
+
+      const limit = 20;
+      const offset = (page - 1) * limit;
+      const keyword = `%${search}%`;
+
+      const [countRows] = await db.execute(
+        `SELECT COUNT(*) AS total
+         FROM users
+         WHERE role = 'customer'
+         AND (name LIKE ? OR email LIKE ?)`,
+        [keyword, keyword]
+      );
+
+      const [rows] = await db.execute(
+        `SELECT
+          u.id,
+          u.name,
+          u.email,
+          u.created_at,
+          u.last_login_at,
+          u.auth_provider,
+          COUNT(o.id) AS total_orders,
+          COALESCE(SUM(
+            CASE
+              WHEN o.status <> 'Cancelled'
+              THEN o.total
+              ELSE 0
+            END
+          ), 0) AS total_order_value,
+          MAX(o.created_at) AS last_order_at
+
+         FROM users u
+         LEFT JOIN orders o ON o.user_id = u.id
+
+         WHERE u.role = 'customer'
+         AND (u.name LIKE ? OR u.email LIKE ?)
+
+         GROUP BY
+           u.id, u.name, u.email,
+           u.created_at, u.last_login_at,
+           u.auth_provider
+
+         ORDER BY u.created_at DESC, u.id DESC
+         LIMIT ${limit} OFFSET ${offset}`,
+        [keyword, keyword]
+      );
+
+      const total = Number(countRows[0].total);
+
+      res.json({
+        customers: rows.map((row) => ({
+          id: row.id,
+          name: row.name,
+          email: row.email,
+          createdAt: row.created_at,
+          lastLoginAt: row.last_login_at,
+          authProvider: row.auth_provider,
+          totalOrders: Number(row.total_orders),
+          totalOrderValue: Number(row.total_order_value),
+          lastOrderAt: row.last_order_at
+        })),
+        pagination: {
+          page,
+          limit,
+          total,
+          totalPages: Math.ceil(total / limit)
+        }
+      });
+
+    } catch (error) {
+      console.error("Admin customer list error:", error.code);
+
+      res.status(500).json({
+        message: "Unable to load customers."
+      });
+    }
+  }
+);
+app.get(
+  "/api/admin/customers/:customerId/orders",
+  requireAuth,
+  requireAdmin,
+  async (req, res) => {
+    try {
+      const customerId = Number(req.params.customerId);
+
+      if (
+        !Number.isSafeInteger(customerId) ||
+        customerId < 1
+      ) {
+        return res.status(400).json({
+          message: "Invalid customer ID."
+        });
+      }
+
+      const [customers] = await db.execute(
+        `SELECT id, name, email
+         FROM users
+         WHERE id = ? AND role = 'customer'`,
+        [customerId]
+      );
+
+      if (!customers.length) {
+        return res.status(404).json({
+          message: "Customer not found."
+        });
+      }
+
+      const [orders] = await db.execute(
+        `SELECT
+          order_id,
+          total,
+          status,
+          payment_method,
+          payment_status,
+          created_at
+         FROM orders
+         WHERE user_id = ?
+         ORDER BY created_at DESC, id DESC
+         LIMIT 100`,
+        [customerId]
+      );
+
+      res.json({
+        customer: customers[0],
+        orders: orders.map((order) => ({
+          orderId: order.order_id,
+          total: Number(order.total),
+          status: order.status,
+          paymentMethod: order.payment_method,
+          paymentStatus: order.payment_status,
+          date: order.created_at
+        }))
+      });
+
+    } catch (error) {
+      console.error("Customer order history error:", error.code);
+
+      res.status(500).json({
+        message: "Unable to load customer orders."
+      });
+    }
+  }
+);
 app.get(
   "/api/admin/dashboard",
   requireAuth,

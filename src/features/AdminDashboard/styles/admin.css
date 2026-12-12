@@ -366,3 +366,151 @@
     grid-template-columns: 1fr;
   }
 }
+/* ADMIN NAVIGATION TABS */
+
+.si-admin-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 24px 0;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.si-admin-tab {
+  padding: 14px 20px;
+  background: transparent;
+  color: var(--ink-secondary);
+  border: none;
+  border-bottom: 3px solid transparent;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.si-admin-tab.active {
+  color: var(--ink-primary);
+  border-bottom-color: #6366f1;
+}
+
+.si-admin-tab:hover {
+  background: var(--bg-subtle);
+}
+
+/* CUSTOMER MANAGEMENT */
+
+.si-admin-customers {
+  padding: 24px;
+  margin-bottom: 24px;
+  min-width: 0;
+}
+
+.si-admin-customer-heading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.si-admin-customer-heading h2,
+.si-admin-customer-heading h3 {
+  margin: 0 0 6px;
+}
+
+.si-admin-customer-heading p {
+  margin: 0;
+  color: var(--ink-secondary);
+  overflow-wrap: anywhere;
+}
+
+.si-admin-customer-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  margin-bottom: 24px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  max-width: 450px;
+}
+
+.si-admin-customer-search input {
+  width: 100%;
+  min-width: 0;
+  background: transparent;
+  color: inherit;
+  border: none;
+  outline: none;
+  font: inherit;
+}
+
+.si-admin-customer-search:focus-within {
+  outline: 2px solid #6366f1;
+}
+
+.si-admin-customer-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.si-admin-customer-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 14px;
+}
+
+.si-admin-customer-table th,
+.si-admin-customer-table td {
+  padding: 16px 12px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.si-admin-customer-table th {
+  background: var(--bg-subtle);
+  white-space: nowrap;
+}
+
+.si-admin-customer-table td small {
+  display: block;
+  margin-top: 5px;
+  color: var(--ink-secondary);
+  overflow-wrap: anywhere;
+}
+
+.si-admin-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 24px;
+}
+
+.si-admin-customer-history {
+  margin-top: 30px;
+  padding: 20px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 12px;
+  background: var(--bg-subtle);
+}
+
+.si-admin-customer-history
+.si-admin-customer-heading {
+  justify-content: space-between;
+}
+
+@media (max-width: 600px) {
+  .si-admin-customers {
+    padding: 14px;
+  }
+
+  .si-admin-tab {
+    padding: 12px;
+    font-size: 13px;
+  }
+
+  .si-admin-customer-history {
+    padding: 12px;
+  }
+}

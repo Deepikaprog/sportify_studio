@@ -25,6 +25,7 @@ import { formatDateIN, formatINR } from "../../../utils/formatters";
 import "../styles/admin.css";
 import { exportOrdersCSV } from "../utils/exportOrders";
 import { AdminOrderDetails } from "../components/AdminOrderDetails";
+import { AdminCustomers } from "../components/AdminCustomers";
 const AdminAnalytics = lazy(() =>
   import("../components/AdminAnalytics").then((module) => ({
     default: module.AdminAnalytics
@@ -55,7 +56,7 @@ export function AdminDashboardPage() {
   const [sortBy, setSortBy] = useState("newest");
   const [selectedOrderId, setSelectedOrderId] = useState(null);
   const [updatingId, setUpdatingId] = useState(null);
-
+  const [activeTab, setActiveTab] = useState("orders");
   const isAdmin = user?.role === "admin";
 
   const fetchDashboard = useCallback(async (signal) => {
@@ -221,8 +222,31 @@ export function AdminDashboardPage() {
             </button>
           </div>
         </div>
+        <div className="si-admin-tabs">
+          <button
+            type="button"
+            className={`si-admin-tab ${activeTab === "orders" ? "active" : ""}`}
+            aria-pressed={activeTab === "orders"}
+            onClick={() => setActiveTab("orders")}
+          >
+            Orders & Analytics
+          </button>
 
-        {error && <div className="si-form-error" style={{ marginBottom: 18 }}>{error}</div>}
+          <button
+            type="button"
+            className={`si-admin-tab ${activeTab === "customers" ? "active" : ""}`}
+            aria-pressed={activeTab === "customers"}
+            onClick={() => setActiveTab("customers")}
+          >
+            Customer Management
+          </button>
+        </div>
+
+        {activeTab === "customers" && <AdminCustomers />}
+
+        {activeTab === "orders" && (
+          <>
+            {error && <div className="si-form-error" style={{ marginBottom: 18 }}>{error}</div>}
 
         {stats && (
           <div className="si-admin-kpis tabular-nums">
@@ -441,6 +465,8 @@ export function AdminDashboardPage() {
             </table>
           </div>
         </section>
+        </>
+        )}
       </div>
     </div>
   );
