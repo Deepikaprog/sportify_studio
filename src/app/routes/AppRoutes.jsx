@@ -11,7 +11,15 @@ import { CheckoutPage } from "../../features/Checkout";
 import { AuthPage } from "../../features/Authentication";
 import { OrderHistoryPage, OrderSuccessPage } from "../../features/Orders";
 import { CustomerDashboardPage } from "../../features/UserDashboard";
-import { AdminDashboardPage } from "../../features/AdminDashboard";
+import {
+  AdminDashboardPage,
+  AdminLayout,
+  AdminRouteGuard,
+  AdminDataProvider,
+  AdminOverviewPage,
+  AdminOrdersPage,
+  AdminOrderDetailPage
+} from "../../features/AdminDashboard";
 import { ContactPage } from "../../features/Contact";
 import {
   AboutPage,
@@ -26,6 +34,25 @@ import {
 export function AppRoutes() {
   return (
     <Routes>
+      <Route
+        path="/admin"
+        element={
+          <AdminRouteGuard>
+            <AdminDataProvider>
+              <AdminLayout />
+            </AdminDataProvider>
+          </AdminRouteGuard>
+        }
+      >
+        <Route
+          index
+          element={<Navigate to="/admin/dashboard" replace />}
+        />
+        <Route path="dashboard" element={<AdminOverviewPage />} />
+        <Route path="orders" element={<AdminOrdersPage />} />
+        <Route path="orders/:id" element={<AdminOrderDetailPage />} />
+        <Route path="legacy" element={<AdminDashboardPage />} />
+      </Route>
       {/* Full-bleed 3D Studio Routes — all 15 independent sport customizers */}
       <Route element={<StudioLayout />}>
         <Route path="/customize" element={<Navigate to="/customize/cricket" replace />} />
@@ -73,8 +100,6 @@ export function AppRoutes() {
         <Route path="/orders" element={<OrderHistoryPage />} />
         <Route path="/order-success" element={<OrderSuccessPage />} />
         <Route path="/dashboard" element={<CustomerDashboardPage />} />
-        <Route path="/admin" element={<AdminDashboardPage />} />
-
         <Route path="/how-it-works" element={<HowItWorksPage />} />
         <Route path="/about" element={<AboutPage />} />
         <Route path="/contact" element={<ContactPage />} />
