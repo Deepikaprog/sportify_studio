@@ -12,6 +12,8 @@ import { AuthPage } from "../../features/Authentication";
 import { OrderHistoryPage, OrderSuccessPage } from "../../features/Orders";
 import { CustomerDashboardPage } from "../../features/UserDashboard";
 import {
+  AdminProductsPage,
+  AdminUsersPage,
   AdminDashboardPage,
   AdminLayout,
   AdminRouteGuard,
@@ -48,8 +50,10 @@ export function AppRoutes() {
           index
           element={<Navigate to="/admin/dashboard" replace />}
         />
+        <Route path="products" element={<AdminProductsPage />} />
         <Route path="dashboard" element={<AdminOverviewPage />} />
         <Route path="orders" element={<AdminOrdersPage />} />
+        <Route path="users" element={<AdminUsersPage />} />
         <Route path="orders/:id" element={<AdminOrderDetailPage />} />
         <Route path="legacy" element={<AdminDashboardPage />} />
       </Route>
